@@ -185,9 +185,7 @@ public final class MagneticGunServerService {
         if (!(container.getSubLevel(payload.subLevelId()) instanceof ServerSubLevel subLevel)) {
             return failure(player, "launch", ActionResult.TARGET_NOT_FOUND);
         }
-        if (hasPlayerOnSubLevel(level, subLevel)) {
-            return failure(player, "launch", ActionResult.PLAYER_ON_SUBLEVEL);
-        }
+        double launchPower = hasPlayerOnSubLevel(level, subLevel) ? 0.01D : 1.0D;
         if (!ensureUnlocked(level, subLevel)) {
             return failure(player, "launch", ActionResult.LOCK_OPERATION_FAILED);
         }
@@ -195,7 +193,8 @@ public final class MagneticGunServerService {
         MagneticDragPhysics.launch(
                 subLevel,
                 player.getLookAngle().normalize(),
-                MagneticDragPhysics.Profile.STANDARD
+                MagneticDragPhysics.Profile.STANDARD,
+                launchPower
         );
         damageStandardGun(player, STANDARD_LAUNCH_DURABILITY_COST);
         return ActionResult.SUCCESS;

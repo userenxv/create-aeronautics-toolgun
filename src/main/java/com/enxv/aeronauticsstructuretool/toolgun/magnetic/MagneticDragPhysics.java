@@ -108,7 +108,7 @@ public final class MagneticDragPhysics {
         return destination;
     }
 
-    public static void launch(ServerSubLevel subLevel, Vec3 lookDirection, Profile profile) {
+    public static void launch(ServerSubLevel subLevel, Vec3 lookDirection, Profile profile, double power) {
         if (profile != Profile.STANDARD) {
             return;
         }
@@ -123,7 +123,7 @@ public final class MagneticDragPhysics {
         RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
         Vector3d desiredVelocity = new Vector3d(lookDirection.x, lookDirection.y, lookDirection.z)
                 .normalize()
-                .mul(launchSpeed);
+                .mul(launchSpeed * Math.max(0.0D, Math.min(1.0D, power)));
         Vector3d deltaVelocity = desiredVelocity.sub(handle.getLinearVelocity(new Vector3d()));
         Vector3d worldImpulse = deltaVelocity.mul(mass);
         clampLength(worldImpulse, tuning.maximumLaunchImpulse);

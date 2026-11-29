@@ -52,6 +52,7 @@ public final class MagneticGunClientController {
     private static final int MAX_ROTATION_PACKETS_PER_TICK = 8;
 
     private static boolean wasUseDown;
+    private static boolean wasAttackDown;
     private static MagneticGunClientDragState activeDrag;
     private static double pendingYawDegrees;
     private static double pendingPitchDegrees;
@@ -70,6 +71,9 @@ public final class MagneticGunClientController {
         if (minecraft.player == null || minecraft.level == null) {
             resetClientState();
             return;
+        }
+        if (!minecraft.options.keyAttack.isDown()) {
+            wasAttackDown = false;
         }
         if (minecraft.screen != null) {
             clearPendingRotation();
@@ -152,6 +156,11 @@ public final class MagneticGunClientController {
         if (!event.isAttack()) {
             return;
         }
+        if (wasAttackDown) {
+            return;
+        }
+        wasAttackDown = true;
+
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || !isHoldingMagneticGun(minecraft.player)) {
             return;
@@ -336,6 +345,7 @@ public final class MagneticGunClientController {
 
     private static void resetClientState() {
         wasUseDown = false;
+        wasAttackDown = false;
         activeDrag = null;
         clearPendingRotation();
     }
