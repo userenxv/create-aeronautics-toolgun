@@ -12,6 +12,7 @@ public final class MagneticDragControlRegressionCheck {
     public static void main(String[] args) throws Exception {
         verifyConstraintTargetFrame();
         verifyStaffMotorTuning();
+        verifyRotationOnlyAngularSpeed();
         verifySurvivalDampingDoesNotOvershoot();
         verifyUprightOrientation();
         verifyLaunchSpeedScaling();
@@ -112,6 +113,13 @@ public final class MagneticDragControlRegressionCheck {
             require(Math.abs(target - position) < 1.0E-4D,
                     "survival constraint did not settle for mass " + mass);
         }
+    }
+
+    private static void verifyRotationOnlyAngularSpeed() {
+        require(MagneticDragPhysics.angularMotorScale(true) == 0.1D,
+                "rotation-only magnetic drag must substantially slow angular motor response");
+        require(MagneticDragPhysics.angularMotorScale(false) == 1.0D,
+                "normal magnetic drag angular motor response changed");
     }
 
     private static void verifyCameraRelativeOrientation() {

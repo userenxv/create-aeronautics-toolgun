@@ -6,6 +6,7 @@ import com.enxv.aeronauticsstructuretool.MagneticGunRotatePayload;
 import com.enxv.aeronauticsstructuretool.MagneticGunStartPayload;
 import com.enxv.aeronauticsstructuretool.ModItems;
 import com.enxv.aeronauticsstructuretool.compat.simulated.SimulatedPhysicsStaffLockBridge;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
 import dev.ryanhcode.sable.api.physics.constraint.PhysicsConstraintHandle;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -55,6 +56,8 @@ public final class MagneticGunServerService {
         if (!(container.getSubLevel(payload.subLevelId()) instanceof ServerSubLevel subLevel)) {
             return failure(player, "start", ActionResult.TARGET_NOT_FOUND);
         }
+        boolean rotationOnly = profile == MagneticDragPhysics.Profile.STANDARD
+                && hasPlayerOnSubLevel(level, subLevel);
         SimulatedPhysicsStaffLockBridge.LockState lockState =
                 SimulatedPhysicsStaffLockBridge.lockState(level, subLevel);
         if (lockState == SimulatedPhysicsStaffLockBridge.LockState.FAILED) {
@@ -80,12 +83,19 @@ public final class MagneticGunServerService {
             return failure(player, "start", ActionResult.INVALID_REQUEST);
         }
         double initialDistance = MagneticDragPhysics.clampDistance(payload.initialDistance(), profile);
-        Vector3d initialTarget = desiredTarget(player, initialDistance, 1.0D);
+        Vector3d rotationLocalAnchor = plotCenter(subLevel);
+        Vector3d rotationAnchor = pose.transformPosition(rotationLocalAnchor, new Vector3d());
+        Vector3d initialTarget = rotationOnly
+                ? new Vector3d(rotationAnchor)
+                : desiredTarget(player, initialDistance, 1.0D);
         ACTIVE_DRAGS.put(player.getUUID(), new ActiveDrag(
                 player.getUUID(),
                 level.dimension().location().toString(),
                 payload.subLevelId(),
                 localGrabPoint,
+                rotationLocalAnchor,
+                rotationAnchor,
+                rotationOnly,
                 initialDistance,
                 MagneticDragControlMath.uprightOrientation(pose.orientation(), new Quaterniond()),
                 level.getGameTime(),
@@ -175,6 +185,9 @@ public final class MagneticGunServerService {
         if (!(container.getSubLevel(payload.subLevelId()) instanceof ServerSubLevel subLevel)) {
             return failure(player, "launch", ActionResult.TARGET_NOT_FOUND);
         }
+        if (hasPlayerOnSubLevel(level, subLevel)) {
+            return failure(player, "launch", ActionResult.PLAYER_ON_SUBLEVEL);
+        }
         if (!ensureUnlocked(level, subLevel)) {
             return failure(player, "launch", ActionResult.LOCK_OPERATION_FAILED);
         }
@@ -249,6 +262,13 @@ public final class MagneticGunServerService {
                 removeActiveDrag(drag);
                 continue;
             }
+            boolean rotationOnly = drag.profile == MagneticDragPhysics.Profile.STANDARD
+                    && hasPlayerOnSubLevel(level, subLevel);
+            if (rotationOnly && !drag.rotationOnly) {
+                drag.rotationAnchor.set(subLevel.logicalPose()
+                        .transformPosition(drag.rotationLocalAnchor, new Vector3d()));
+            }
+            drag.rotationOnly = rotationOnly;
             if (drag.profile == MagneticDragPhysics.Profile.STANDARD
                     && level.getGameTime() >= drag.nextDurabilityGameTime) {
                 drag.nextDurabilityGameTime = level.getGameTime() + STANDARD_DURABILITY_INTERVAL_TICKS;
@@ -258,21 +278,25 @@ public final class MagneticGunServerService {
                 }
             }
 
-            Vector3d rawTarget = desiredTarget(player, drag.distance, partialPhysicsTick);
+            Vector3d rawTarget = drag.rotationOnly
+                    ? new Vector3d(drag.rotationAnchor)
+                    : desiredTarget(player, drag.distance, partialPhysicsTick);
             Vector3d target = drag.updateCommandedTarget(rawTarget, timeStep);
             drag.followCameraYaw(player.getYRot());
-            Vector3d currentGrabPoint = subLevel.logicalPose()
-                    .transformPosition(drag.localGrabPoint, new Vector3d());
-            double maximumTrackingError = MagneticDragPhysics.maxTrackingError(drag.profile);
-            if (currentGrabPoint.distanceSquared(target)
-                    > maximumTrackingError * maximumTrackingError) {
-                removeActiveDrag(drag);
-                ActionResult result = failure(player, "tracking", ActionResult.TRACKING_LOST);
-                player.sendSystemMessage(Component.translatable(
-                        "message.create_aeronautics_toolgun.magnetic_gun_failed",
-                        Component.translatable(result.failureTranslationKey())
-                ));
-                continue;
+            if (!drag.rotationOnly) {
+                Vector3d currentGrabPoint = subLevel.logicalPose()
+                        .transformPosition(drag.localGrabPoint, new Vector3d());
+                double maximumTrackingError = MagneticDragPhysics.maxTrackingError(drag.profile);
+                if (currentGrabPoint.distanceSquared(target)
+                        > maximumTrackingError * maximumTrackingError) {
+                    removeActiveDrag(drag);
+                    ActionResult result = failure(player, "tracking", ActionResult.TRACKING_LOST);
+                    player.sendSystemMessage(Component.translatable(
+                            "message.create_aeronautics_toolgun.magnetic_gun_failed",
+                            Component.translatable(result.failureTranslationKey())
+                    ));
+                    continue;
+                }
             }
             try {
                 drag.replaceConstraint(pipeline, subLevel, target);
@@ -425,6 +449,20 @@ public final class MagneticGunServerService {
                 == SimulatedPhysicsStaffLockBridge.LockState.UNLOCKED;
     }
 
+    private static boolean hasPlayerOnSubLevel(ServerLevel level, ServerSubLevel subLevel) {
+        for (ServerPlayer player : level.players()) {
+            if (Sable.HELPER.getTrackingOrVehicleSubLevel(player) == subLevel) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Vector3d plotCenter(ServerSubLevel subLevel) {
+        var center = subLevel.getPlot().getCenterBlock();
+        return new Vector3d(center.getX(), center.getY(), center.getZ());
+    }
+
     private static boolean validRotationDelta(double value) {
         return Double.isFinite(value) && Math.abs(value) <= MAX_ROTATION_DEGREES_PER_PACKET;
     }
@@ -434,7 +472,9 @@ public final class MagneticGunServerService {
     }
 
     private static ActionResult failure(ServerPlayer player, String action, ActionResult result) {
-        if (result == ActionResult.NO_ACTIVE_DRAG || result == ActionResult.INVALID_REQUEST) {
+        if (result == ActionResult.NO_ACTIVE_DRAG
+                || result == ActionResult.INVALID_REQUEST
+                || result == ActionResult.PLAYER_ON_SUBLEVEL) {
             AeronauticsStructureToolMod.LOGGER.debug(
                     "Magnetic gun {} rejected for player {}: {}",
                     action,
@@ -458,6 +498,7 @@ public final class MagneticGunServerService {
         INVALID_REQUEST("message.create_aeronautics_toolgun.magnetic_gun_reason.invalid_request"),
         NOT_HOLDING_GUN("message.create_aeronautics_toolgun.magnetic_gun_reason.not_holding"),
         TARGET_NOT_FOUND("message.create_aeronautics_toolgun.magnetic_gun_reason.target_missing"),
+        PLAYER_ON_SUBLEVEL("message.create_aeronautics_toolgun.magnetic_gun_reason.player_on_sublevel"),
         NO_ACTIVE_DRAG("message.create_aeronautics_toolgun.magnetic_gun_reason.no_active_drag"),
         WRONG_DIMENSION("message.create_aeronautics_toolgun.magnetic_gun_reason.wrong_dimension"),
         TRACKING_LOST("message.create_aeronautics_toolgun.magnetic_gun_reason.tracking_lost"),
@@ -495,6 +536,8 @@ public final class MagneticGunServerService {
         private final String dimensionId;
         private final UUID subLevelId;
         private final Vector3d localGrabPoint;
+        private final Vector3d rotationLocalAnchor;
+        private final Vector3d rotationAnchor;
         private final MagneticDragPhysics.Profile profile;
         private final Vector3d commandedTarget;
         private final Quaterniond uprightOrientation;
@@ -503,6 +546,7 @@ public final class MagneticGunServerService {
         private long nextDurabilityGameTime;
         private double distance;
         private boolean precisionMode;
+        private boolean rotationOnly;
         private PhysicsConstraintHandle constraint;
 
         private ActiveDrag(
@@ -510,6 +554,9 @@ public final class MagneticGunServerService {
                 String dimensionId,
                 UUID subLevelId,
                 Vector3d localGrabPoint,
+                Vector3d rotationLocalAnchor,
+                Vector3d rotationAnchor,
+                boolean rotationOnly,
                 double distance,
                 Quaterniond uprightOrientation,
                 long startGameTime,
@@ -522,6 +569,9 @@ public final class MagneticGunServerService {
             this.dimensionId = dimensionId;
             this.subLevelId = subLevelId;
             this.localGrabPoint = localGrabPoint;
+            this.rotationLocalAnchor = new Vector3d(rotationLocalAnchor);
+            this.rotationAnchor = new Vector3d(rotationAnchor);
+            this.rotationOnly = rotationOnly;
             this.distance = distance;
             this.uprightOrientation = new Quaterniond(uprightOrientation).normalize();
             this.manualRotation = new Quaterniond();
@@ -598,10 +648,11 @@ public final class MagneticGunServerService {
             this.constraint = MagneticDragPhysics.createDragConstraint(
                     pipeline,
                     subLevel,
-                    this.localGrabPoint,
-                    target,
+                    this.rotationOnly ? this.rotationLocalAnchor : this.localGrabPoint,
+                    this.rotationOnly ? this.rotationAnchor : target,
                     targetOrientation(new Quaterniond()),
-                    this.profile
+                    this.profile,
+                    this.rotationOnly
             );
         }
 
