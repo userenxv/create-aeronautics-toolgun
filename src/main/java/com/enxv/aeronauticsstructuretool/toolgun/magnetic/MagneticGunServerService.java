@@ -108,7 +108,13 @@ public final class MagneticGunServerService {
     }
 
     public static ActionResult stop(ServerPlayer player) {
-        removeActiveDrag(player.getUUID());
+        ActiveDrag drag = removeActiveDrag(player.getUUID());
+        if (drag != null && player.level() instanceof ServerLevel level) {
+            ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+            if (container.getSubLevel(drag.subLevelId) instanceof ServerSubLevel subLevel) {
+                MagneticDragPhysics.slowMotion(subLevel);
+            }
+        }
         return ActionResult.SUCCESS;
     }
 

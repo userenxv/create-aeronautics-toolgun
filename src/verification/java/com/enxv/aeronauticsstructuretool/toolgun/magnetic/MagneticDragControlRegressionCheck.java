@@ -14,6 +14,7 @@ public final class MagneticDragControlRegressionCheck {
         verifyStaffMotorTuning();
         verifyRotationOnlyAngularSpeed();
         verifySurvivalDampingDoesNotOvershoot();
+        verifyReleaseDamping();
         verifyUprightOrientation();
         verifyLaunchSpeedScaling();
         verifyConfiguredForceLimits();
@@ -113,6 +114,14 @@ public final class MagneticDragControlRegressionCheck {
             require(Math.abs(target - position) < 1.0E-4D,
                     "survival constraint did not settle for mass " + mass);
         }
+    }
+
+    private static void verifyReleaseDamping() {
+        double factor = MagneticDragPhysics.releaseVelocityFactor();
+        require(factor > 0.0D && factor < 0.25D,
+                "magnetic gun release velocity retention is too strong");
+        require(MagneticDragPhysics.maxReleaseLinearSpeed() == 5.0D,
+                "magnetic gun release linear speed was not capped at 5 m/s");
     }
 
     private static void verifyRotationOnlyAngularSpeed() {

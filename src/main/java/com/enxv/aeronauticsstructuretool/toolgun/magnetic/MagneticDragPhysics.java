@@ -19,6 +19,8 @@ import java.io.IOException;
 public final class MagneticDragPhysics {
     private static final double MIN_DISTANCE = 2.5D;
     private static final double ROTATION_ONLY_ANGULAR_MOTOR_SCALE = 0.1D;
+    private static final double RELEASE_VELOCITY_FACTOR = 0.15D;
+    private static final double MAX_RELEASE_LINEAR_SPEED = 5.0D;
 
     private MagneticDragPhysics() {
     }
@@ -137,6 +139,27 @@ public final class MagneticDragPhysics {
                 handle.getLinearVelocity(new Vector3d()).negate(),
                 handle.getAngularVelocity(new Vector3d()).negate()
         );
+    }
+
+    public static void slowMotion(ServerSubLevel subLevel) {
+        RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
+        Vector3d linearVelocity = handle.getLinearVelocity(new Vector3d())
+                .mul(RELEASE_VELOCITY_FACTOR);
+        Vector3d angularVelocity = handle.getAngularVelocity(new Vector3d());
+        clampLength(linearVelocity, MAX_RELEASE_LINEAR_SPEED);
+        Vector3d currentLinearVelocity = handle.getLinearVelocity(new Vector3d());
+        handle.addLinearAndAngularVelocity(
+                linearVelocity.sub(currentLinearVelocity),
+                angularVelocity.mul(RELEASE_VELOCITY_FACTOR - 1.0D)
+        );
+    }
+
+    static double releaseVelocityFactor() {
+        return RELEASE_VELOCITY_FACTOR;
+    }
+
+    static double maxReleaseLinearSpeed() {
+        return MAX_RELEASE_LINEAR_SPEED;
     }
 
     public static double clampDistance(double distance, Profile profile) {
