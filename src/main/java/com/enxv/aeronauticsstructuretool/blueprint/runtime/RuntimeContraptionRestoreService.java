@@ -19,6 +19,11 @@ public final class RuntimeContraptionRestoreService {
             ServerLevel level,
             LoadedSubLevel loaded
     ) {
+        if (!blueprint.hasRegisteredType()) {
+            return RuntimeContraptionRestoreResult.permanentFailure(
+                    "Unregistered Create contraption type: " + blueprint.contraptionTag().getString("Type")
+            );
+        }
         BlockPos controllerPos = LoadedSubLevelCoordinates.toGlobalBlockPos(
                 loaded,
                 blueprint.controllerLocalPos()

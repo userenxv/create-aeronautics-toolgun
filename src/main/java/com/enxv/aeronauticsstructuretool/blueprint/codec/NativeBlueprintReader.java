@@ -136,6 +136,11 @@ public final class NativeBlueprintReader {
                 throw new IOException("invalid sublevel entry at index " + i, exception);
             }
         }
+        if (list.stream().allMatch(entry -> entry instanceof CompoundTag tag
+                && BlueprintLocalAnchorResolver.SAVED_PLOT_LOCAL_SPACE.equals(
+                        tag.getString(BlueprintLocalAnchorResolver.LOCAL_ANCHOR_SPACE_TAG)))) {
+            LegacyAnchorRecovery.recoverRecapture(sublevels);
+        }
         return sublevels;
     }
 

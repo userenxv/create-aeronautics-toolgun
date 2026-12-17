@@ -6,7 +6,7 @@ import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockTransform;
 import com.enxv.aeronauticsstructuretool.compat.cbc.CbcRuntimeContraptionCompat;
 import com.enxv.aeronauticsstructuretool.compat.create.ControlledRuntimeContraptionCompat;
 import com.enxv.aeronauticsstructuretool.compat.synaxis.SynaxisFlapContraptionCompat;
-import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.IBearingBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -36,7 +36,7 @@ public final class RuntimeContraptionCaptureService {
                 }
                 continue;
             }
-            if (!(blockEntity instanceof MechanicalBearingBlockEntity bearing)) {
+            if (!(blockEntity instanceof IBearingBlockEntity bearing)) {
                 continue;
             }
             BlockPos localController = transform.toSavedLocalBlockPos(blockEntity.getBlockPos());

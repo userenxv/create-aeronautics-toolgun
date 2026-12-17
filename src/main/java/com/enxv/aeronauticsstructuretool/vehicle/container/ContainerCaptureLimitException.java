@@ -1,6 +1,5 @@
 package com.enxv.aeronauticsstructuretool.vehicle.container;
 
-/** Expected server policy rejection, before storing data or removing any original bodies. */
 public final class ContainerCaptureLimitException extends Exception {
     private final long blocks;
     private final int maximum;

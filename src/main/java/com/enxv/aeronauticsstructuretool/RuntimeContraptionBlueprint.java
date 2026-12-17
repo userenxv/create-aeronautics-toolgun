@@ -7,6 +7,9 @@ import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionCod
 import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionEntities;
 import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionRestoreResult;
 import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionRestoreService;
+import com.simibubi.create.AllContraptionTypes;
+import com.simibubi.create.api.registry.CreateBuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -44,6 +47,13 @@ public record RuntimeContraptionBlueprint(
             throw new IllegalArgumentException("runtime contraption angles must be finite");
         }
         materialItemCounts = materialItemCounts == null ? Map.of() : Map.copyOf(materialItemCounts);
+    }
+
+    public boolean hasRegisteredType() {
+        String type = contraptionTag.getString("Type");
+        ResourceLocation key = ResourceLocation.tryParse(type);
+        return AllContraptionTypes.BY_LEGACY_NAME.containsKey(type)
+                || (key != null && CreateBuiltInRegistries.CONTRAPTION_TYPE.get(key) != null);
     }
 
     public static ListTag writeList(List<RuntimeContraptionBlueprint> blueprints) {

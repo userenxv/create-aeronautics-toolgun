@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -52,8 +54,13 @@ public final class RuntimeContraptionPreviewReader {
         List<RuntimeBlock> blocks = new ArrayList<>();
         for (int i = 0; i < runtimeContraptions.size(); i++) {
             RuntimeContraptionBlueprint blueprint = runtimeContraptions.get(i);
+            if (!blueprint.hasRegisteredType()) {
+                continue;
+            }
             BlockPos controllerPos = blueprint.controllerLocalPos();
-            BlockPos anchorPos = resolveAnchor(blueprint, controllerStates.get(controllerPos));
+            BlockState controller = controllerStates.get(controllerPos);
+            BlockPos anchorPos = resolveAnchor(blueprint, controller);
+            Quaterniond rotation = previewRotation(blueprint, controller);
             try {
                 Contraption contraption = Contraption.fromNBT(level, blueprint.contraptionTag().copy(), false);
                 if (contraption == null || contraption.getBlocks() == null) {
@@ -64,8 +71,11 @@ public final class RuntimeContraptionPreviewReader {
                         continue;
                     }
                     BlockPos blockPos = anchorPos.offset(blockInfo.pos());
+                    Vector3d center = new Vector3d(blockInfo.pos().getX(), blockInfo.pos().getY(), blockInfo.pos().getZ());
+                    rotation.transform(center).add(anchorPos.getX() + 0.5, anchorPos.getY() + 0.5, anchorPos.getZ() + 0.5);
                     blocks.add(new RuntimeBlock(
-                            blockPos,
+                            center,
+                            rotation,
                             blockInfo.state(),
                             withPosition(blockInfo.nbt(), blockPos)
                     ));
@@ -77,6 +87,19 @@ public final class RuntimeContraptionPreviewReader {
             }
         }
         return blocks;
+    }
+
+    private static Quaterniond previewRotation(RuntimeContraptionBlueprint blueprint, BlockState controller) {
+        if (!RuntimeContraptionCodec.CREATE_CONTROLLED_KIND.equals(blueprint.kind())
+                && !RuntimeContraptionCodec.SYNAXIS_FLAP_KIND.equals(blueprint.kind())) {
+            return new Quaterniond();
+        }
+        double angle = Math.toRadians(blueprint.angle());
+        return switch (controller.getValue(BlockStateProperties.FACING).getAxis()) {
+            case X -> new Quaterniond().rotationX(angle);
+            case Y -> new Quaterniond().rotationY(angle);
+            case Z -> new Quaterniond().rotationZ(angle);
+        };
     }
 
     private static BlockPos resolveAnchor(
@@ -129,6 +152,6 @@ public final class RuntimeContraptionPreviewReader {
         return copy;
     }
 
-    public record RuntimeBlock(BlockPos position, BlockState state, @Nullable CompoundTag blockEntityTag) {
+    public record RuntimeBlock(Vector3d center, Quaterniond orientation, BlockState state, @Nullable CompoundTag blockEntityTag) {
     }
 }

@@ -46,11 +46,10 @@ public final class BlueprintLocalAnchorResolver {
     public static Vector3d resolve(
             CompoundTag sublevelTag,
             CompoundTag plotTag,
-        double legacyAnchorY
+            double legacyAnchorY
     ) throws IOException {
-        Vector3d chunkCenter = PlotBlockDataReader.plotChunkCenter(plotTag, legacyAnchorY);
         if (!sublevelTag.contains(NativeBlueprintFormat.LOCAL_ANCHOR_TAG)) {
-            return new Vector3d(chunkCenter.x, legacyAnchorY, chunkCenter.z);
+            return legacyCenter(plotTag, legacyAnchorY);
         }
         if (!sublevelTag.contains(NativeBlueprintFormat.LOCAL_ANCHOR_TAG, Tag.TAG_COMPOUND)) {
             throw new IOException("native blueprint local_anchor is not a compound");
@@ -78,7 +77,15 @@ public final class BlueprintLocalAnchorResolver {
         }
 
         // Early local_anchor files stored runtime-global X/Z. Their Y is still the exact source plot anchor.
-        return new Vector3d(chunkCenter.x, savedAnchor.y, chunkCenter.z);
+        return legacyCenter(plotTag, savedAnchor.y);
     }
 
+    private static Vector3d legacyCenter(CompoundTag plotTag, double y) throws IOException {
+        if (!plotTag.contains("log_size", Tag.TAG_INT) || plotTag.getInt("log_size") <= 0) {
+            return PlotBlockDataReader.plotChunkCenter(plotTag, y);
+        }
+        // CapturePlan uses LevelPlot.getCenterBlock(), independent of occupied chunks.
+        int center = LegacyPlotBlockCoordinates.sideLengthBlocks(plotTag) / 2 + 8;
+        return new Vector3d(center, y, center);
+    }
 }

@@ -5,7 +5,8 @@ import com.enxv.aeronauticsstructuretool.blueprint.capture.ConnectedSubLevelColl
 import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockTransform;
 import com.enxv.aeronauticsstructuretool.compat.synaxis.SynaxisFlapContraptionCompat;
 
-import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.IBearingBlockEntity;
+import com.enxv.aeronauticsstructuretool.compat.create.ControlledRuntimeContraptionCompat;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
@@ -73,10 +74,10 @@ public final class ConnectedStructureRemovalService {
                     if (flap != null) flap.discard();
                     continue;
                 }
-                if (!(blockEntity instanceof MechanicalBearingBlockEntity bearing)) {
+                if (!(blockEntity instanceof IBearingBlockEntity bearing)) {
                     continue;
                 }
-                Entity movedContraption = bearing.getMovedContraption();
+                Entity movedContraption = ControlledRuntimeContraptionCompat.attached(bearing);
                 if (movedContraption != null && movedContraption.isAlive()) {
                     movedContraption.discard();
                 }

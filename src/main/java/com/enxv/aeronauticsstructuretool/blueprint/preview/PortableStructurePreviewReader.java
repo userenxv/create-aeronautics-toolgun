@@ -1,14 +1,12 @@
 package com.enxv.aeronauticsstructuretool.blueprint.preview;
 
 import com.enxv.aeronauticsstructuretool.PortableStructurePreviewData;
-import com.enxv.aeronauticsstructuretool.RuntimeContraptionBlueprint;
+import com.enxv.aeronauticsstructuretool.PreviewBlueprintData;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.BlueprintArchiveCodec;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.NativeBlueprintFormat;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.NativeBlueprintReader;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.NbtTransformCodec;
 import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockDataReader;
-import com.enxv.aeronauticsstructuretool.blueprint.model.NativeBlueprintDocument;
-import com.enxv.aeronauticsstructuretool.blueprint.model.SavedSubLevelBlueprint;
 import com.enxv.aeronauticsstructuretool.blueprint.security.MissingRegistryContentSanitizer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -25,7 +23,6 @@ import org.joml.Vector3d;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class PortableStructurePreviewReader {
     private PortableStructurePreviewReader() {
@@ -57,41 +54,18 @@ public final class PortableStructurePreviewReader {
             CompoundTag root,
             @Nullable Level level
     ) throws IOException {
-        NativeBlueprintDocument document = NativeBlueprintReader.read(root);
-        SavedSubLevelBlueprint rootSublevel = document.sublevels().stream()
-                .filter(saved -> saved.blueprintId().equals(document.rootBlueprintId()))
-                .findFirst()
-                .orElseThrow(() -> new IOException(
-                        "native blueprint root sublevel entry is missing: " + document.rootBlueprintId()
-                ));
-
-        List<RawSublevel> rawSublevels = new ArrayList<>();
-        for (SavedSubLevelBlueprint saved : document.sublevels()) {
-            List<PlotBlockDataReader.PlotBlock> decodedPlotBlocks = PlotBlockDataReader.read(
-                    saved.plotTag(),
-                    saved.sourceMinBuildHeight()
-            );
-            List<PortableStructurePreviewData.PreviewBlock> sublevelBlocks = toPreviewBlocks(decodedPlotBlocks);
-            sublevelBlocks.addAll(readRuntimeContraptionBlocks(
-                    saved.runtimeContraptions(),
-                    level,
-                    PlotBlockDataReader.indexStates(decodedPlotBlocks)
+        PreviewBlueprintData preview = PreviewBlueprintData.fromDocument(NativeBlueprintReader.read(root), level);
+        Quaterniond rotation = preview.placedOrientation(new Quaterniond());
+        List<PortableStructurePreviewData.PreviewBlock> blocks = new ArrayList<>(preview.blocks().size());
+        for (var block : preview.blocks()) {
+            blocks.add(new PortableStructurePreviewData.PreviewBlock(
+                    rotation.transform(new Vector3d(block.position())),
+                    block.state(),
+                    new Quaterniond(rotation).mul(block.orientation()),
+                    block.blockEntityTag()
             ));
-            if (!sublevelBlocks.isEmpty()) {
-                rawSublevels.add(new RawSublevel(
-                        saved.relativePosition(),
-                        saved.relativeOrientation(),
-                        saved.localAnchor(),
-                        sublevelBlocks
-                ));
-            }
         }
-        return finalizePreview(
-                resolveName(root, fallbackName),
-                rawSublevels,
-                document.rootOrientation(),
-                rootSublevel.relativePosition()
-        );
+        return centerPreview(resolveName(root, fallbackName), preview.sublevelCount(), blocks);
     }
 
     private static PortableStructurePreviewData readCreatePhysical(
@@ -130,79 +104,49 @@ public final class PortableStructurePreviewReader {
             ));
         }
 
-        return finalizePreview(
-                resolveName(root, fallbackName),
-                rawSublevels,
-                new Quaterniond(),
-                new Vector3d()
-        );
-    }
-
-    private static PortableStructurePreviewData finalizePreview(
-            String name,
-            List<RawSublevel> rawSublevels,
-            Quaterniond rootOrientation,
-            Vector3d rootRelativePosition
-    ) {
-        if (rawSublevels.isEmpty()) {
-            return empty(name);
-        }
-
-        int blockCount = rawSublevels.stream().mapToInt(sublevel -> sublevel.blocks().size()).sum();
-        List<PortableStructurePreviewData.PreviewBlock> transformedBlocks = new ArrayList<>(blockCount);
-        Vector3d min = null;
-        Vector3d max = null;
+        List<PortableStructurePreviewData.PreviewBlock> blocks = new ArrayList<>();
         for (RawSublevel sublevel : rawSublevels) {
-            Vector3d subAnchor = new Vector3d(sublevel.relativePosition()).sub(rootRelativePosition);
-            rootOrientation.transform(subAnchor);
-            Quaterniond subOrientation = new Quaterniond(rootOrientation).mul(sublevel.relativeOrientation());
-            for (PortableStructurePreviewData.PreviewBlock block : sublevel.blocks()) {
-                Vector3d localOffset = new Vector3d(block.position()).sub(sublevel.localAnchor());
-                subOrientation.transform(localOffset);
-                Vector3d previewPosition = subAnchor.add(localOffset, new Vector3d());
-                transformedBlocks.add(new PortableStructurePreviewData.PreviewBlock(
-                        previewPosition,
-                        block.state(),
-                        new Quaterniond(subOrientation),
-                        copyBlockEntityTag(block.blockEntityTag())
+            for (var block : sublevel.blocks()) {
+                Vector3d center = new Vector3d(block.position()).sub(sublevel.localAnchor());
+                sublevel.relativeOrientation().transform(center).add(sublevel.relativePosition());
+                blocks.add(new PortableStructurePreviewData.PreviewBlock(
+                        center, block.state(), sublevel.relativeOrientation(), block.blockEntityTag()
                 ));
-                if (min == null) {
-                    min = new Vector3d(previewPosition);
-                    max = new Vector3d(previewPosition);
-                } else {
-                    min.min(previewPosition);
-                    max.max(previewPosition);
-                }
             }
         }
+        return centerPreview(resolveName(root, fallbackName), rawSublevels.size(), blocks);
+    }
 
-        if (min == null || max == null) {
+    private static PortableStructurePreviewData centerPreview(
+            String name, int sublevelCount, List<PortableStructurePreviewData.PreviewBlock> blocks
+    ) {
+        if (blocks.isEmpty()) {
             return empty(name);
+        }
+        Vector3d min = new Vector3d(blocks.getFirst().position());
+        Vector3d max = new Vector3d(min);
+        for (var block : blocks) {
+            min.min(block.position());
+            max.max(block.position());
         }
         int width = Math.max(1, (int) Math.round(max.x - min.x + 1.0D));
         int height = Math.max(1, (int) Math.round(max.y - min.y + 1.0D));
         int depth = Math.max(1, (int) Math.round(max.z - min.z + 1.0D));
         Vector3d overallCenter = min.add(max, new Vector3d()).mul(0.5D);
-        List<PortableStructurePreviewData.PreviewBlock> centeredBlocks = new ArrayList<>(transformedBlocks.size());
-        for (PortableStructurePreviewData.PreviewBlock block : transformedBlocks) {
-            centeredBlocks.add(new PortableStructurePreviewData.PreviewBlock(
-                    new Vector3d(block.position()).sub(overallCenter),
-                    block.state(),
-                    block.orientation(),
-                    copyBlockEntityTag(block.blockEntityTag())
-            ));
+        for (var block : blocks) {
+            block.position().sub(overallCenter);
         }
         return PortableStructurePreviewData.decoded(
                 name,
-                rawSublevels.size(),
-                centeredBlocks.size(),
+                sublevelCount,
+                blocks.size(),
                 width,
                 height,
                 depth,
                 Math.max(width, Math.max(height, depth)),
                 min.y,
                 overallCenter,
-                centeredBlocks
+                blocks
         );
     }
 
@@ -219,21 +163,6 @@ public final class PortableStructurePreviewReader {
                 new Vector3d(),
                 List.of()
         );
-    }
-
-    private static List<PortableStructurePreviewData.PreviewBlock> toPreviewBlocks(
-            List<PlotBlockDataReader.PlotBlock> plotBlocks
-    ) {
-        List<PortableStructurePreviewData.PreviewBlock> blocks = new ArrayList<>(plotBlocks.size());
-        for (PlotBlockDataReader.PlotBlock block : plotBlocks) {
-            blocks.add(new PortableStructurePreviewData.PreviewBlock(
-                    new Vector3d(block.center()),
-                    block.state(),
-                    new Quaterniond(),
-                    copyBlockEntityTag(block.blockEntityTag())
-            ));
-        }
-        return blocks;
     }
 
     private static List<PortableStructurePreviewData.PreviewBlock> readStructureTemplateBlocks(
@@ -293,25 +222,6 @@ public final class PortableStructurePreviewReader {
             ));
         }
         return blocks;
-    }
-
-    private static List<PortableStructurePreviewData.PreviewBlock> readRuntimeContraptionBlocks(
-            List<RuntimeContraptionBlueprint> runtimeContraptions,
-            @Nullable Level level,
-            Map<BlockPos, BlockState> controllerStates
-    ) throws IOException {
-        return RuntimeContraptionPreviewReader.read(runtimeContraptions, level, controllerStates).stream()
-                .map(block -> new PortableStructurePreviewData.PreviewBlock(
-                        new Vector3d(
-                                block.position().getX() + 0.5D,
-                                block.position().getY() + 0.5D,
-                                block.position().getZ() + 0.5D
-                        ),
-                        block.state(),
-                        new Quaterniond(),
-                        block.blockEntityTag()
-                ))
-                .toList();
     }
 
     private static Vector3d readOptionalVector(CompoundTag tag, String field) throws IOException {

@@ -2,6 +2,7 @@ package com.enxv.aeronauticsstructuretool.client.render;
 
 import com.enxv.aeronauticsstructuretool.AeronauticsStructureToolMod;
 import com.enxv.aeronauticsstructuretool.PreviewBlueprintData;
+import com.enxv.aeronauticsstructuretool.PortableStructurePreviewData.PreviewBlock;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -175,10 +176,8 @@ final class ClientPlacementPreviewMesh implements AutoCloseable {
         private final BufferBuilder builder;
         private final VertexConsumer consumer;
         private final PoseStack modelPose = new PoseStack();
-        private final Vector3d rootRelativePosition;
         private final Vector3d minimum = new Vector3d(Double.POSITIVE_INFINITY);
         private final Vector3d maximum = new Vector3d(Double.NEGATIVE_INFINITY);
-        private int subLevelIndex;
         private int blockIndex;
         private int renderedBlockCount;
         private boolean complete;
@@ -189,7 +188,6 @@ final class ClientPlacementPreviewMesh implements AutoCloseable {
             this.level = level;
             this.preview = preview;
             this.scaleFactor = scaleFactor;
-            this.rootRelativePosition = preview.rootRelativePosition();
             this.byteBuffer = new ByteBufferBuilder(SimpleWeldGhostRenderer.GHOST_RENDER_TYPE.bufferSize());
             this.builder = new BufferBuilder(
                     this.byteBuffer,
@@ -214,27 +212,12 @@ final class ClientPlacementPreviewMesh implements AutoCloseable {
             int processed = 0;
             ModelBlockRenderer.enableCaching();
             try {
-                while (this.subLevelIndex < this.preview.subLevels().size()
+                while (this.blockIndex < this.preview.blocks().size()
                         && processed < MAX_BLOCKS_PER_FRAME
                         && (processed == 0 || System.nanoTime() < deadline)) {
-                    PreviewBlueprintData.PreviewSubLevel subLevel =
-                            this.preview.subLevels().get(this.subLevelIndex);
-                    if (this.blockIndex >= subLevel.previewBlocks().size()) {
-                        this.subLevelIndex++;
-                        this.blockIndex = 0;
-                        continue;
-                    }
-                    PreviewBlueprintData.PreviewBlock block = subLevel.previewBlocks().get(this.blockIndex++);
-                    Vector3d subAnchor = new Vector3d(subLevel.relativePosition())
-                            .sub(this.rootRelativePosition)
-                            .mul(this.scaleFactor);
-                    Quaterniond subOrientation = new Quaterniond(subLevel.relativeOrientation());
-                    Vector3d localPlotAnchor = subLevel.localPlotAnchor();
-                    Vector3d localOffset = new Vector3d(block.center())
-                            .sub(localPlotAnchor)
-                            .mul(this.scaleFactor);
-                    subOrientation.transform(localOffset);
-                    Vector3d meshCenter = new Vector3d(subAnchor).add(localOffset);
+                    PreviewBlock block = preview.blocks().get(blockIndex++);
+                    Vector3d meshCenter = new Vector3d(block.position()).mul(scaleFactor);
+                    Quaterniond subOrientation = block.orientation();
                     includeBlockBounds(
                             this.minimum,
                             this.maximum,
@@ -260,7 +243,7 @@ final class ClientPlacementPreviewMesh implements AutoCloseable {
             } finally {
                 ModelBlockRenderer.clearCache();
             }
-            if (this.subLevelIndex < this.preview.subLevels().size()) {
+            if (this.blockIndex < this.preview.blocks().size()) {
                 return;
             }
             finish();
@@ -321,7 +304,7 @@ final class ClientPlacementPreviewMesh implements AutoCloseable {
             ClientLevel level,
             PoseStack modelPose,
             VertexConsumer consumer,
-            PreviewBlueprintData.PreviewBlock block,
+            PreviewBlock block,
             Vector3d center,
             Quaterniond orientation,
             double scaleFactor

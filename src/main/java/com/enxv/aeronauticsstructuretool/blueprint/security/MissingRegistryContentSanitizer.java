@@ -296,12 +296,13 @@ public final class MissingRegistryContentSanitizer {
 
     private static boolean isMissingBlock(String rawId) {
         ResourceLocation id = ResourceLocation.tryParse(rawId);
-        return id != null && !BuiltInRegistries.BLOCK.containsKey(id);
+        // NeoForge resolves migration aliases on load, but containsKey only sees current IDs.
+        return id != null && !BuiltInRegistries.BLOCK.containsKey(BuiltInRegistries.BLOCK.resolve(id));
     }
 
     private static boolean isMissingBlockEntity(String rawId) {
         ResourceLocation id = ResourceLocation.tryParse(rawId);
-        return id != null && !BuiltInRegistries.BLOCK_ENTITY_TYPE.containsKey(id);
+        return id != null && !BuiltInRegistries.BLOCK_ENTITY_TYPE.containsKey(BuiltInRegistries.BLOCK_ENTITY_TYPE.resolve(id));
     }
 
     private static int parseSectionIndex(String value) throws IOException {

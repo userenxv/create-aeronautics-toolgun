@@ -228,11 +228,16 @@ public final class RuntimeContraptionRestoreCoordinator {
         Vector3d angularVelocity = new Vector3d();
         Vector3d linearVelocity = new Vector3d();
         for (UUID subLevelId : restore.subLevelIds) {
-            if (!(container.getSubLevel(subLevelId) instanceof ServerSubLevel serverSubLevel)) {
+            // Sable can mark a sublevel removed before clearing its UUID lookup.
+            if (!(container.getSubLevel(subLevelId) instanceof ServerSubLevel serverSubLevel)
+                    || serverSubLevel.isRemoved()) {
                 continue;
             }
 
             RigidBodyHandle rigidBodyHandle = container.physicsSystem().getPhysicsHandle(serverSubLevel);
+            if (!rigidBodyHandle.isValid()) {
+                continue;
+            }
             rigidBodyHandle.getAngularVelocity(angularVelocity).negate().mul(dampingFactor);
             rigidBodyHandle.getLinearVelocity(linearVelocity).negate().mul(dampingFactor);
             serverSubLevel.logicalPose().orientation().transformInverse(angularVelocity);

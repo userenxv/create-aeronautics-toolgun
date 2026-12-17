@@ -198,8 +198,6 @@ public final class PortableStructureContainerItem extends Item {
         var capturedIds = document.sublevels().stream().map(sub -> sub.originalId()).toList();
         var expectedIds = expected.stream().map(ServerSubLevel::getUniqueId).toList();
         long archivedBlocks = ContainerCaptureBlocks.countArchive(level, saved.fileContents());
-        // Reuse the existing archive verification count. No additional world scan, cache,
-        // async check, or destructive work before the server policy has been validated.
         ContainerCaptureConfig.checkBlockLimit(archivedBlocks);
         if (!new HashSet<>(capturedIds).equals(new HashSet<>(expectedIds))
                 || archivedBlocks != expectedBlocks
@@ -276,12 +274,9 @@ public final class PortableStructureContainerItem extends Item {
         Vector3d hit = placementTarget.hit();
         BlueprintVerticalPlacement verticalPlacement = BlueprintVerticalPlacement.unchanged();
         if (face == Direction.UP) {
-            double minimumRelativeY = PortableStructurePreviewData
-                    .fromBlueprintBytes(blueprintName, storedBlueprint, level)
-                    .bottomY();
             verticalPlacement = BlueprintVerticalPlacement.alignMinimumCenter(
                     hit.y + 0.5D + BlueprintVerticalPlacement.SURFACE_GAP,
-                    minimumRelativeY
+                    Double.NaN
             );
         }
         NativeBlueprintPlacementResult placementResult = NativeBlueprintPlacementService.place(

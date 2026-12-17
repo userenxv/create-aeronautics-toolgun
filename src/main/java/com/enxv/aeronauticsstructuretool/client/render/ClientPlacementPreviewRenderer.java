@@ -57,7 +57,7 @@ public final class ClientPlacementPreviewRenderer {
         PreviewBlueprintData preview = containerHeld
                 ? ClientContainerPlacementPreview.get(container, minecraft.level)
                 : ClientToolState.getOrLoadPreview();
-        if (preview == null || !preview.hasRenderableSamples()) {
+        if (preview == null || preview.blocks().isEmpty()) {
             ClientPlacementPreviewMesh.clearCache();
             return;
         }
@@ -70,19 +70,13 @@ public final class ClientPlacementPreviewRenderer {
         Vec3 cameraPos = event.getCamera().getPosition();
         poseStack.pushPose();
         poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-        if (preview == null || !preview.hasRenderableSamples()) {
-            poseStack.popPose();
-            return;
-        }
-
-        Vector3d liftedTarget = new Vector3d(placement.target);
-        Quaterniond previewRootOrientation = new Quaterniond(preview.rootOrientation()).mul(placement.rootOrientation);
+        Quaterniond previewRootOrientation = preview.placedOrientation(placement.rootOrientation);
         ClientPlacementPreviewMesh.render(
                 poseStack,
                 event.getModelViewMatrix(),
                 event.getProjectionMatrix(),
                 preview,
-                liftedTarget,
+                placement.target,
                 previewRootOrientation,
                 placement.scaleFactor,
                 finalMainTarget
@@ -166,16 +160,16 @@ public final class ClientPlacementPreviewRenderer {
         if (container && face == Direction.UP) {
             target = BlueprintVerticalPlacement.alignMinimumCenter(
                     worldHit.y + 0.5D + BlueprintVerticalPlacement.SURFACE_GAP,
-                    ClientContainerPlacementPreview.bottomY()
+                    preview.minimumRelativeBlockCenterY(rootOrientation, scaleFactor)
             ).apply(target, Double.NaN);
         } else if (!container) {
             target = BlueprintVerticalPlacement
                     .keepAboveSurface(face, worldHit.y)
                     .apply(target, preview.minimumRelativeBlockCenterY(rootOrientation, scaleFactor));
         }
-        return new PreviewPlacement(target, rootOrientation, face, scaleFactor);
+        return new PreviewPlacement(target, rootOrientation, scaleFactor);
     }
 
-    private record PreviewPlacement(Vector3d target, Quaterniond rootOrientation, Direction face, double scaleFactor) {
+    private record PreviewPlacement(Vector3d target, Quaterniond rootOrientation, double scaleFactor) {
     }
 }

@@ -181,7 +181,7 @@ public final class NativeBlueprintPlacementService {
                 ? BlueprintVerticalPlacement.keepAboveSurface(face, hitY)
                 : verticalPlacement;
         double computedMinimumRelativeY = safeVerticalPlacement.needsComputedMinimum()
-                ? PreviewBlueprintData.parse(root, level).minimumRelativeBlockCenterY(extraRotation, scaleFactor)
+                ? PreviewBlueprintData.fromDocument(document, level).minimumRelativeBlockCenterY(extraRotation, scaleFactor)
                 : Double.NaN;
         try {
             target = safeVerticalPlacement.apply(target, computedMinimumRelativeY);

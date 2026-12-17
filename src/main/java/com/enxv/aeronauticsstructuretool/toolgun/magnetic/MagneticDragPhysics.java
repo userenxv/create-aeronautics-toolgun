@@ -44,8 +44,6 @@ public final class MagneticDragPhysics {
         );
         try {
             ConstraintTuning tuning = profile.tuning;
-            // Read only on the authoritative server constraint path. Client targeting and
-            // launch/damping math keep their existing tuning and need no extra packets.
             double linearMaxForce = linearMaxForce(profile);
             double angularMaxForce = angularMaxForce(profile);
             double linearDamping = linearDampingForMass(

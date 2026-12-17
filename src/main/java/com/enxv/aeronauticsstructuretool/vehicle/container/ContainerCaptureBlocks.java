@@ -5,7 +5,8 @@ import com.enxv.aeronauticsstructuretool.RuntimeContraptionBlueprint;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.BlueprintArchiveCodec;
 import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockTransform;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
-import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.IBearingBlockEntity;
+import com.enxv.aeronauticsstructuretool.compat.create.ControlledRuntimeContraptionCompat;
 import com.enxv.aeronauticsstructuretool.compat.synaxis.SynaxisFlapContraptionCompat;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.server.level.ServerLevel;
@@ -27,8 +28,8 @@ public final class ContainerCaptureBlocks {
         for (ServerSubLevel structure : structures) {
             for (var holder : structure.getPlot().getLoadedChunks()) {
                 for (var blockEntity : holder.getChunk().getBlockEntities().values()) {
-                    if (blockEntity instanceof MechanicalBearingBlockEntity bearing) {
-                        count[0] += countContraption(bearing.getMovedContraption(), contraptions);
+                    if (blockEntity instanceof IBearingBlockEntity bearing) {
+                        count[0] += countContraption(ControlledRuntimeContraptionCompat.attached(bearing), contraptions);
                     }
                     if (SynaxisFlapContraptionCompat.isController(blockEntity)) {
                         count[0] += countContraption(SynaxisFlapContraptionCompat.attached(blockEntity), contraptions);
@@ -47,6 +48,9 @@ public final class ContainerCaptureBlocks {
             }
             PlotBlockTransform transform = PlotBlockTransform.capture(structure);
             for (Entity entity : transform.findEntities(level)) {
+                if (!RuntimeContraptionBlueprint.isSupportedRuntimeEntity(entity)) {
+                    continue;
+                }
                 var controller = RuntimeContraptionBlueprint.getControllerPos(entity);
                 if (controller != null && transform.containsPlotAbsolute(controller)) {
                     count[0] += countContraption(entity, contraptions);
@@ -57,8 +61,7 @@ public final class ContainerCaptureBlocks {
     }
 
     public static long countArchive(ServerLevel level, byte[] blueprint) throws IOException {
-        return PreviewBlueprintData.parse(BlueprintArchiveCodec.decode(blueprint), level).subLevels().stream()
-                .mapToLong(sub -> sub.previewBlocks().size()).sum();
+        return PreviewBlueprintData.parse(BlueprintArchiveCodec.decode(blueprint), level).blocks().size();
     }
 
     private static long countContraption(Entity entity, Set<UUID> counted) {

@@ -8,5 +8,8 @@ public final class ModSetup {
 
     public static void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(ModTooltips::register);
+        if (net.neoforged.fml.ModList.get().isLoaded("sable_schematic_api")) {
+            event.enqueueWork(() -> com.enxv.aeronauticsstructuretool.compat.sableschematicapi.DockingMapper.register());
+        }
     }
 }

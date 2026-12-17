@@ -192,7 +192,7 @@ public final class PlotBlockDataReader {
                 );
             }
             boolean renderable = isRenderablePaletteEntry(entry)
-                    && (!decodeBlockStates || BuiltInRegistries.BLOCK.containsKey(blockId));
+                    && (!decodeBlockStates || BuiltInRegistries.BLOCK.containsKey(BuiltInRegistries.BLOCK.resolve(blockId)));
             BlockState state = renderable && decodeBlockStates
                     ? NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), entry)
                     : null;

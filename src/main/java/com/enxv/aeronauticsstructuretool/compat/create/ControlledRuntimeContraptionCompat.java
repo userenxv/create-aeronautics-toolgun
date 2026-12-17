@@ -8,6 +8,7 @@ import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionRes
 import com.simibubi.create.content.contraptions.Contraption;
 import com.simibubi.create.content.contraptions.ControlledContraptionEntity;
 import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
+import com.simibubi.create.content.contraptions.bearing.IBearingBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.Optional;
 
 public final class ControlledRuntimeContraptionCompat {
     private static final String AERONAUTICS_ENTITY_CLASS =
@@ -33,12 +35,38 @@ public final class ControlledRuntimeContraptionCompat {
     private ControlledRuntimeContraptionCompat() {
     }
 
+    private static final ClassValue<Optional<Method>> MOVED = new ClassValue<>() {
+        @Override
+        protected Optional<Method> computeValue(Class<?> type) {
+            try {
+                Method getter = type.getMethod("getMovedContraption");
+                return Optional.of(getter).filter(method ->
+                        ControlledContraptionEntity.class.isAssignableFrom(method.getReturnType()));
+            } catch (NoSuchMethodException absent) {
+                return Optional.empty();
+            }
+        }
+    };
+
+    public static ControlledContraptionEntity attached(IBearingBlockEntity bearing) {
+        if (bearing instanceof MechanicalBearingBlockEntity mechanical) {
+            return mechanical.getMovedContraption();
+        }
+        return MOVED.get(bearing.getClass()).map(getter -> {
+            try {
+                return (ControlledContraptionEntity) getter.invoke(bearing);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Cannot inspect bearing at " + bearing.getBlockPosition(), error);
+            }
+        }).orElse(null);
+    }
+
     public static RuntimeContraptionBlueprint capture(
             ServerLevel level,
-            MechanicalBearingBlockEntity bearing,
+            IBearingBlockEntity bearing,
             BlockPos controllerLocalPos
     ) {
-        ControlledContraptionEntity moved = bearing.getMovedContraption();
+        ControlledContraptionEntity moved = attached(bearing);
         if (moved == null || !moved.isAlive()) {
             return null;
         }
@@ -67,13 +95,13 @@ public final class ControlledRuntimeContraptionCompat {
             BlockPos controllerPos,
             BlockEntity blockEntity
     ) throws ReflectiveOperationException {
-        if (!(blockEntity instanceof MechanicalBearingBlockEntity bearing)) {
+        if (!(blockEntity instanceof IBearingBlockEntity bearing)) {
             return RuntimeContraptionRestoreResult.permanentFailure(
                     "expected a Create mechanical bearing at " + controllerPos
                             + " but found " + blockEntity.getClass().getName()
             );
         }
-        ControlledContraptionEntity attached = bearing.getMovedContraption();
+        ControlledContraptionEntity attached = attached(bearing);
         if (attached != null && attached.isAlive()) {
             return RuntimeContraptionRestoreResult.success();
         }
@@ -116,7 +144,7 @@ public final class ControlledRuntimeContraptionCompat {
     private static ControlledContraptionEntity createEntity(
             String entityClassName,
             ServerLevel level,
-            MechanicalBearingBlockEntity bearing,
+            IBearingBlockEntity bearing,
             Contraption contraption
     ) throws ReflectiveOperationException {
         SpecialClasses classes = optionalSpecialClasses();
@@ -140,7 +168,7 @@ public final class ControlledRuntimeContraptionCompat {
     private static ControlledContraptionEntity invokeFactory(
             Class<?> entityClass,
             ServerLevel level,
-            MechanicalBearingBlockEntity bearing,
+            IBearingBlockEntity bearing,
             Contraption contraption
     ) throws ReflectiveOperationException {
         if (entityClass == null) {
