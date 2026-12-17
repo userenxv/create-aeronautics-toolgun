@@ -1,5 +1,7 @@
 package com.enxv.aeronauticsstructuretool.mixin.compat.sable;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ryanhcode.sable.api.block.BlockSubLevelCollisionShape;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
@@ -22,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
         remap = false
 )
 abstract class RapierVoxelColliderBakeryMixin {
-    @Redirect(
+    @WrapOperation(
             method = "buildPhysicsDataForBlock(Lnet/minecraft/world/level/block/state/BlockState;)"
                     + "Ldev/ryanhcode/sable/physics/impl/rapier/collider/RapierVoxelColliderData;",
             at = @At(
@@ -38,18 +40,19 @@ abstract class RapierVoxelColliderBakeryMixin {
     private VoxelShape createAeronauticsToolgun$bakeExtensionShapeWithCurrentState(
             BlockSubLevelCollisionShape extension,
             BlockGetter blockGetter,
-            BlockState state
+            BlockState state,
+            Operation<VoxelShape> original
     ) {
         PhysicsColliderBlockGetterAccess access = (PhysicsColliderBlockGetterAccess) blockGetter;
         access.createAeronauticsToolgun$setup(state);
         try {
-            return extension.getSubLevelCollisionShape(blockGetter, state);
+            return original.call(extension, blockGetter, state);
         } finally {
             access.createAeronauticsToolgun$setup(Blocks.AIR.defaultBlockState());
         }
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "buildPhysicsDataForBlock(Lnet/minecraft/world/level/block/state/BlockState;)"
                     + "Ldev/ryanhcode/sable/physics/impl/rapier/collider/RapierVoxelColliderData;",
             at = @At(
@@ -66,12 +69,13 @@ abstract class RapierVoxelColliderBakeryMixin {
             BlockState state,
             BlockGetter blockGetter,
             BlockPos pos,
-            CollisionContext context
+            CollisionContext context,
+            Operation<VoxelShape> original
     ) {
         PhysicsColliderBlockGetterAccess access = (PhysicsColliderBlockGetterAccess) blockGetter;
         access.createAeronauticsToolgun$setup(state);
         try {
-            return state.getCollisionShape(blockGetter, pos, context);
+            return original.call(state, blockGetter, pos, context);
         } finally {
             access.createAeronauticsToolgun$setup(Blocks.AIR.defaultBlockState());
         }
