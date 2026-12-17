@@ -18,6 +18,9 @@ import java.io.IOException;
 
 public final class MagneticDragPhysics {
     private static final double MIN_DISTANCE = 2.5D;
+    private static final double ROTATION_ONLY_ANGULAR_MOTOR_SCALE = 0.1D;
+    private static final double RELEASE_VELOCITY_FACTOR = 0.15D;
+    private static final double MAX_RELEASE_LINEAR_SPEED = 5.0D;
 
     private MagneticDragPhysics() {
     }
@@ -28,7 +31,8 @@ public final class MagneticDragPhysics {
             Vector3dc localGrabPoint,
             Vector3dc targetGrabPoint,
             Quaterniondc targetOrientation,
-            Profile profile
+            Profile profile,
+            boolean rotationOnly
     ) throws IOException {
         Quaterniond orientation = new Quaterniond(targetOrientation).normalize();
         PhysicsConstraintHandle constraint = SableConstraintApiBridge.addFree(
@@ -46,14 +50,15 @@ public final class MagneticDragPhysics {
                     subLevel.getMassTracker().getMass(),
                     profile
             );
+            double angularMotorScale = angularMotorScale(rotationOnly);
             for (ConstraintJointAxis axis : ConstraintJointAxis.ANGULAR) {
                 constraint.setMotor(
                         axis,
                         0.0D,
-                        tuning.angularStiffness,
+                        tuning.angularStiffness * angularMotorScale,
                         tuning.angularDamping,
-                        angularMaxForce > 0.0D,
-                        angularMaxForce
+                        angularMaxForce * angularMotorScale > 0.0D,
+                        angularMaxForce * angularMotorScale
                 );
             }
 
@@ -103,7 +108,7 @@ public final class MagneticDragPhysics {
         return destination;
     }
 
-    public static void launch(ServerSubLevel subLevel, Vec3 lookDirection, Profile profile) {
+    public static void launch(ServerSubLevel subLevel, Vec3 lookDirection, Profile profile, double power) {
         if (profile != Profile.STANDARD) {
             return;
         }
@@ -118,7 +123,7 @@ public final class MagneticDragPhysics {
         RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
         Vector3d desiredVelocity = new Vector3d(lookDirection.x, lookDirection.y, lookDirection.z)
                 .normalize()
-                .mul(launchSpeed);
+                .mul(launchSpeed * Math.max(0.0D, Math.min(1.0D, power)));
         Vector3d deltaVelocity = desiredVelocity.sub(handle.getLinearVelocity(new Vector3d()));
         Vector3d worldImpulse = deltaVelocity.mul(mass);
         clampLength(worldImpulse, tuning.maximumLaunchImpulse);
@@ -132,6 +137,27 @@ public final class MagneticDragPhysics {
                 handle.getLinearVelocity(new Vector3d()).negate(),
                 handle.getAngularVelocity(new Vector3d()).negate()
         );
+    }
+
+    public static void slowMotion(ServerSubLevel subLevel) {
+        RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
+        Vector3d linearVelocity = handle.getLinearVelocity(new Vector3d())
+                .mul(RELEASE_VELOCITY_FACTOR);
+        Vector3d angularVelocity = handle.getAngularVelocity(new Vector3d());
+        clampLength(linearVelocity, MAX_RELEASE_LINEAR_SPEED);
+        Vector3d currentLinearVelocity = handle.getLinearVelocity(new Vector3d());
+        handle.addLinearAndAngularVelocity(
+                linearVelocity.sub(currentLinearVelocity),
+                angularVelocity.mul(RELEASE_VELOCITY_FACTOR - 1.0D)
+        );
+    }
+
+    static double releaseVelocityFactor() {
+        return RELEASE_VELOCITY_FACTOR;
+    }
+
+    static double maxReleaseLinearSpeed() {
+        return MAX_RELEASE_LINEAR_SPEED;
     }
 
     public static double clampDistance(double distance, Profile profile) {
@@ -166,6 +192,10 @@ public final class MagneticDragPhysics {
     static double angularMaxForce(Profile profile) {
         return profile == Profile.STANDARD
                 ? SurvivalToolgunConfig.magneticAngularMaxForce() : profile.tuning.angularMaxForce;
+    }
+
+    static double angularMotorScale(boolean rotationOnly) {
+        return rotationOnly ? ROTATION_ONLY_ANGULAR_MOTOR_SCALE : 1.0D;
     }
 
     static double linearDampingForMass(double mass, Profile profile) {

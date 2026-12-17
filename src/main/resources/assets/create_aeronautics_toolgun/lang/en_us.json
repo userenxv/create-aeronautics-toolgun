@@ -323,6 +323,7 @@
   "message.create_aeronautics_toolgun.magnetic_gun_reason.invalid_request": "The client request contained invalid values.",
   "message.create_aeronautics_toolgun.magnetic_gun_reason.not_holding": "The matching magnetic gun is no longer held, or the tool changed during the drag.",
   "message.create_aeronautics_toolgun.magnetic_gun_reason.target_missing": "The target physical structure no longer exists.",
+  "message.create_aeronautics_toolgun.magnetic_gun_reason.player_on_sublevel": "The magnetic gun cannot launch a structure while a player is on it.",
   "message.create_aeronautics_toolgun.magnetic_gun_reason.no_active_drag": "The server has no matching drag session.",
   "message.create_aeronautics_toolgun.magnetic_gun_reason.wrong_dimension": "The player and target are no longer in the same dimension.",
   "message.create_aeronautics_toolgun.magnetic_gun_reason.tracking_lost": "The target fell too far behind and was safely released.",
@@ -339,4 +340,3 @@
   "message.create_aeronautics_toolgun.blueprint_skipped_drivebywire": "Warning: skipped %1$s DriveByWire network snapshot(s) containing %2$s connection(s): DriveByWire is not installed",
   "message.create_aeronautics_toolgun.blueprint_skipped_runtime_entity": "Warning: skipped runtime entity %1$s (controller %2$s): %3$s"
 }
-
