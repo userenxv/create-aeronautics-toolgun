@@ -1,6 +1,5 @@
 package com.enxv.aeronauticsstructuretool.vehicle.query;
 
-import com.enxv.aeronauticsstructuretool.ToolgunConstraintTracker;
 import com.enxv.aeronauticsstructuretool.blueprint.capture.NativeBlueprintCaptureService;
 import com.enxv.aeronauticsstructuretool.toolgun.transform.StructureTransformService;
 import com.enxv.aeronauticsstructuretool.vehicle.storage.StoredVehicleRepository;
@@ -56,6 +55,7 @@ public final class VehicleQueryService {
     ) throws IOException {
         ServerSubLevelContainer container = requireContainer(level);
         int range = sanitizeRange(rawRange, survivalTool);
+        //noinspection UnstableApiUsage
         QueryResultCacheKey cacheKey = new QueryResultCacheKey(
                 level.dimension().location().toString(),
                 container.getHoldingChunkMap().getStorage().getFolder().toAbsolutePath().normalize().toString(),
@@ -174,11 +174,7 @@ public final class VehicleQueryService {
         clearCaches();
     }
 
-    public static void teleportPlayerAboveVehicle(
-            ServerLevel level,
-            ServerPlayer player,
-            UUID subLevelId
-    ) throws IOException {
+    public static void teleportPlayerAboveVehicle(ServerLevel level, ServerPlayer player, UUID subLevelId) {
         BoundingBox3d bounds = findBounds(level, subLevelId);
         if (bounds == null) {
             throw new IllegalArgumentException("target is not available");
@@ -277,7 +273,7 @@ public final class VehicleQueryService {
         }
     }
 
-    private static BoundingBox3d findBounds(ServerLevel level, UUID subLevelId) throws IOException {
+    private static BoundingBox3d findBounds(ServerLevel level, UUID subLevelId) {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
         if (subLevel instanceof ServerSubLevel serverSubLevel) {
@@ -290,10 +286,7 @@ public final class VehicleQueryService {
         return data == null ? null : new BoundingBox3d(data.bounds());
     }
 
-    private static void requireHealthyStoredVehicle(
-            ServerSubLevelContainer container,
-            UUID subLevelId
-    ) throws IOException {
+    private static void requireHealthyStoredVehicle(ServerSubLevelContainer container, UUID subLevelId) {
         StoredVehicleSnapshot snapshot = StoredVehicleRepository.findSnapshot(container, subLevelId);
         if (snapshot == null) {
             throw new IllegalArgumentException("target is not available");

@@ -29,10 +29,6 @@ final class StoredVehicleIndex {
     private StoredVehicleIndex() {
     }
 
-    static Map<UUID, Entry> entries(SubLevelStorage storage) throws IOException {
-        return snapshot(storage).entries();
-    }
-
     static Snapshot snapshot(SubLevelStorage storage) throws IOException {
         Path folder = storage.getFolder().toAbsolutePath().normalize();
         StorageFiles storageFiles = discoverStorageFiles(folder);
@@ -110,14 +106,6 @@ final class StoredVehicleIndex {
                         if (data == null) {
                             AeronauticsStructureToolMod.LOGGER.warn(
                                     "Stored sublevel pointer {} in holding chunk {} could not be loaded",
-                                    pointer,
-                                    chunkPos
-                            );
-                            continue;
-                        }
-                        if (data.uuid() == null) {
-                            AeronauticsStructureToolMod.LOGGER.warn(
-                                    "Stored sublevel pointer {} in holding chunk {} has no UUID",
                                     pointer,
                                     chunkPos
                             );
