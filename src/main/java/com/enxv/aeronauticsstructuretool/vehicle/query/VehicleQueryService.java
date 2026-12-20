@@ -215,24 +215,32 @@ public final class VehicleQueryService {
     }
 
     public static String rename(ServerLevel level, UUID subLevelId, String rawName) {
-        ServerSubLevel subLevel = requireLoaded(level, subLevelId);
+        ServerSubLevelContainer container = requireContainer(level);
+        SubLevel subLevel = container.getSubLevel(subLevelId);
         String name = rawName == null ? "" : rawName.trim();
         if (name.isEmpty()) {
             throw new IllegalArgumentException("missing name");
         }
-        subLevel.setName(name);
+        if (subLevel instanceof ServerSubLevel) {
+            subLevel.setName(name);
+        } else {
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.rename(container, subLevelId, name);
+        }
         clearCaches();
         return name;
     }
 
     public static void delete(ServerLevel level, UUID subLevelId) {
-        ServerSubLevel subLevel = requireLoaded(level, subLevelId);
-        SubLevelRemovalCoordinator.remove(level, requireContainer(level), List.of(subLevel));
+        ServerSubLevelContainer container = requireContainer(level);
+        SubLevel subLevel = container.getSubLevel(subLevelId);
+        if (subLevel instanceof ServerSubLevel serverSubLevel) {
+            SubLevelRemovalCoordinator.remove(level, container, List.of(serverSubLevel));
+        } else {
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.delete(container, subLevelId);
+        }
         clearCaches();
-    }
-
-    public static void requireLoadedVehicle(ServerLevel level, UUID subLevelId) {
-        requireLoaded(level, subLevelId);
     }
 
     public static void clearCaches() {
@@ -287,14 +295,6 @@ public final class VehicleQueryService {
         if (snapshot.broken()) {
             throw new IllegalStateException("Sable storage index exists, but the vehicle data is incomplete");
         }
-    }
-
-    private static ServerSubLevel requireLoaded(ServerLevel level, UUID subLevelId) {
-        SubLevel subLevel = requireContainer(level).getSubLevel(subLevelId);
-        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) {
-            throw new IllegalArgumentException("target is not a physical structure");
-        }
-        return serverSubLevel;
     }
 
     private static ServerSubLevelContainer requireContainer(ServerLevel level) {

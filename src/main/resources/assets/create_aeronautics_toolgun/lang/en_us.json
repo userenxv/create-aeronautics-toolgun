@@ -57,7 +57,7 @@
   "screen.create_aeronautics_toolgun.query.select_hint": "Select a physical structure from the list or radar to manage it.",
   "screen.create_aeronautics_toolgun.query.selected": "Selected",
   "screen.create_aeronautics_toolgun.query.preview_loading": "Loading preview...",
-  "screen.create_aeronautics_toolgun.query.unloaded_hint": "Unloaded. Rename and delete require loading.",
+  "screen.create_aeronautics_toolgun.query.unloaded_hint": "Unloaded. The vehicle will be loaded when renaming or deleting.",
   "screen.create_aeronautics_toolgun.query.broken_title": "Broken Index",
   "screen.create_aeronautics_toolgun.query.broken_detail": "Sable still has this vehicle index, but its data cannot be read completely. Preview and teleport are unavailable.",
   "screen.create_aeronautics_toolgun.query.teleport": "Teleport",

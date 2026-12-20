@@ -189,7 +189,6 @@ public final class VehicleQueryPayloadHandlers {
             ServerLevel level,
             ServerPlayer player
     ) {
-        VehicleQueryService.requireLoadedVehicle(level, payload.subLevelId());
         if (ToolgunAccessPolicy.holdsSurvivalTool(player)) {
             player.sendSystemMessage(Component.translatable(
                     "message.create_aeronautics_toolgun.survival_tool_restricted",

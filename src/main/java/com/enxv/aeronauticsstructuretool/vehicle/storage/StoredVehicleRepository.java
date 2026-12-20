@@ -1,6 +1,7 @@
 package com.enxv.aeronauticsstructuretool.vehicle.storage;
 
 import com.enxv.aeronauticsstructuretool.AeronauticsStructureToolMod;
+import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
@@ -39,20 +40,7 @@ public final class StoredVehicleRepository {
     }
 
     public static void move(ServerSubLevelContainer container, UUID subLevelId, Vector3d pos) {
-        SubLevelHoldingChunkMap holdingChunkMap = container.getHoldingChunkMap();
-        HoldingSubLevel holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
-        if (holdingSubLevel == null) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
-        SubLevelHoldingChunk holdingChunk = findHoldingChunk(holdingChunkMap, subLevelId);
-        if (holdingChunk == null) throw new IllegalStateException("Sub-level " + subLevelId.toString() + " in the holding chunk map, but it didn't in any holding chunk!");
-
-        GlobalSavedSubLevelPointer oldPointer = holdingSubLevel.pointer();
-        GlobalSavedSubLevelPointer actualPointer = new GlobalSavedSubLevelPointer(
-                holdingChunk.getChunkPos(),
-                oldPointer != null ? oldPointer.storageIndex() : 0,
-                oldPointer != null ? oldPointer.storageIndex() : 0);
-        holdingChunkMap.snatchAndLoad(actualPointer, subLevelId);
-
-        SubLevel subLevel = container.getSubLevel(subLevelId);
+        SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
         if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
 
         Collection<SubLevel> relatedSublLevels = SubLevelHelper.getConnectedChain(subLevel);
@@ -68,6 +56,22 @@ public final class StoredVehicleRepository {
         }
         physicsHandle.teleport(pos, subLevel.logicalPose().orientation());
         physicsHandle.addLinearAndAngularVelocity(physicsHandle.getLinearVelocity(new Vector3d()).negate(), physicsHandle.getAngularVelocity(new Vector3d()).negate());
+    }
+
+    public static void rename(ServerSubLevelContainer container, UUID subLevelId, String name) {
+        SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
+        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
+
+        subLevel.setName(name);
+        Vector3d pos = subLevel.logicalPose().position();
+        container.getHoldingChunkMap().moveToUnloaded(serverSubLevel, new ChunkPos(BlockPos.containing(pos.x, pos.y, pos.z)));
+    }
+
+    public static void delete(ServerSubLevelContainer container, UUID subLevelId) {
+        SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
+        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
+
+        SubLevelRemovalCoordinator.remove(container.getLevel(), container, List.of(serverSubLevel));
     }
 
     public static List<StoredVehicleSnapshot> snapshots(ServerSubLevelContainer container) throws IOException {
@@ -902,6 +906,22 @@ public final class StoredVehicleRepository {
         }
 
         return null;
+    }
+
+    private static SubLevel tryLoadSubLevel(ServerSubLevelContainer container, UUID subLevelId) {
+        SubLevelHoldingChunkMap holdingChunkMap = container.getHoldingChunkMap();
+        HoldingSubLevel holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
+        if (holdingSubLevel == null) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
+        SubLevelHoldingChunk holdingChunk = findHoldingChunk(holdingChunkMap, subLevelId);
+        if (holdingChunk == null) throw new IllegalStateException("Sub-level " + subLevelId.toString() + " in the holding chunk map, but it didn't in any holding chunk!");
+
+        GlobalSavedSubLevelPointer oldPointer = holdingSubLevel.pointer();
+        GlobalSavedSubLevelPointer actualPointer = new GlobalSavedSubLevelPointer(
+                holdingChunk.getChunkPos(),
+                oldPointer != null ? oldPointer.storageIndex() : 0,
+                oldPointer != null ? oldPointer.storageIndex() : 0);
+        holdingChunkMap.snatchAndLoad(actualPointer, subLevelId);
+        return container.getSubLevel(subLevelId);
     }
 
     private static @Nullable SubLevelHoldingChunk findHoldingChunk(final SubLevelHoldingChunkMap map, final UUID subLevelId) {
