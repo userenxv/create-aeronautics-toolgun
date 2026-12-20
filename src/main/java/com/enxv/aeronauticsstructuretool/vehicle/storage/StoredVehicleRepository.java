@@ -3,8 +3,10 @@ package com.enxv.aeronauticsstructuretool.vehicle.storage;
 import com.enxv.aeronauticsstructuretool.AeronauticsStructureToolMod;
 import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
 import dev.ryanhcode.sable.api.SubLevelHelper;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
 import dev.ryanhcode.sable.sublevel.storage.holding.SavedSubLevelPointer;
@@ -12,9 +14,11 @@ import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunk;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunkMap;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelStorage;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 import java.io.IOException;
@@ -32,6 +36,38 @@ public final class StoredVehicleRepository {
     private static final String RECOVERY_BACKUP_FOLDER = "ast_vehicle_recovery_backups";
 
     private StoredVehicleRepository() {
+    }
+
+    public static void move(ServerSubLevelContainer container, UUID subLevelId, Vector3d pos) {
+        SubLevelHoldingChunkMap holdingChunkMap = container.getHoldingChunkMap();
+        HoldingSubLevel holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
+        if (holdingSubLevel == null) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
+        SubLevelHoldingChunk holdingChunk = findHoldingChunk(holdingChunkMap, subLevelId);
+        if (holdingChunk == null) throw new IllegalStateException("Sub-level " + subLevelId.toString() + " in the holding chunk map, but it didn't in any holding chunk!");
+
+        GlobalSavedSubLevelPointer oldPointer = holdingSubLevel.pointer();
+        GlobalSavedSubLevelPointer actualPointer = new GlobalSavedSubLevelPointer(
+                holdingChunk.getChunkPos(),
+                oldPointer != null ? oldPointer.storageIndex() : 0,
+                oldPointer != null ? oldPointer.storageIndex() : 0);
+        holdingChunkMap.snatchAndLoad(actualPointer, subLevelId);
+
+        SubLevel subLevel = container.getSubLevel(subLevelId);
+        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
+
+        Collection<SubLevel> relatedSublLevels = SubLevelHelper.getConnectedChain(subLevel);
+        relatedSublLevels.remove(subLevel);
+        SubLevelPhysicsSystem physicsSystem = SubLevelPhysicsSystem.get(container.getLevel());
+        RigidBodyHandle physicsHandle = physicsSystem.getPhysicsHandle(serverSubLevel);
+        Vector3d subLevelPos = serverSubLevel.logicalPose().position();
+        for (SubLevel relatedSublevel : relatedSublLevels) {
+            Vector3d relativePos = relatedSublevel.logicalPose().position().sub(subLevelPos, new Vector3d());
+            RigidBodyHandle physicsHandle1 = physicsSystem.getPhysicsHandle((ServerSubLevel) relatedSublevel);
+            physicsHandle1.teleport(pos.add(relativePos, new Vector3d()), relatedSublevel.logicalPose().orientation());
+            physicsHandle1.addLinearAndAngularVelocity(physicsHandle1.getLinearVelocity(new Vector3d()).negate(), physicsHandle1.getAngularVelocity(new Vector3d()).negate());
+        }
+        physicsHandle.teleport(pos, subLevel.logicalPose().orientation());
+        physicsHandle.addLinearAndAngularVelocity(physicsHandle.getLinearVelocity(new Vector3d()).negate(), physicsHandle.getAngularVelocity(new Vector3d()).negate());
     }
 
     public static List<StoredVehicleSnapshot> snapshots(ServerSubLevelContainer container) throws IOException {
@@ -807,7 +843,7 @@ public final class StoredVehicleRepository {
                 }
             }
             return inMemory;
-        } catch (ReflectiveOperationException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             throw new IOException("failed to enumerate in-memory Sable holding sublevels", exception);
         }
     }
@@ -865,6 +901,16 @@ public final class StoredVehicleRepository {
             return new StoredSubLevelRecord(holdingSubLevel.data(), holdingSubLevel.pointer());
         }
 
+        return null;
+    }
+
+    private static @Nullable SubLevelHoldingChunk findHoldingChunk(final SubLevelHoldingChunkMap map, final UUID subLevelId) {
+        if (!(map instanceof AccessibleChunkMap accessible)) return null;
+        for (final SubLevelHoldingChunk chunk : accessible.aeroToolGun$getLoadedHoldingChunks().values()) {
+            for (final HoldingSubLevel held : chunk.getLoadedHoldingSubLevels()) {
+                if (held.data().uuid().equals(subLevelId)) return chunk;
+            }
+        }
         return null;
     }
 

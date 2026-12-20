@@ -1,6 +1,7 @@
 package com.enxv.aeronauticsstructuretool.vehicle.query;
 
 import com.enxv.aeronauticsstructuretool.blueprint.capture.NativeBlueprintCaptureService;
+import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import com.enxv.aeronauticsstructuretool.toolgun.transform.StructureTransformService;
 import com.enxv.aeronauticsstructuretool.vehicle.storage.StoredVehicleRepository;
 import com.enxv.aeronauticsstructuretool.vehicle.storage.StoredVehicleSnapshot;
@@ -9,7 +10,6 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,15 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.joml.Vector3d;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 public final class VehicleQueryService {
     private static final long RESULT_CACHE_TTL_MS = 1000L;
@@ -166,10 +158,11 @@ public final class VehicleQueryService {
     public static void teleportVehicle(ServerLevel level, UUID subLevelId, Vector3d targetPosition) throws Exception {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
-        if (subLevel instanceof ServerSubLevel) {
+        if (subLevel != null) {
             StructureTransformService.teleportToWorldPosition(level, subLevelId, targetPosition);
         } else {
-            throw new IllegalStateException("vehicle is not loaded; teleport is unavailable");
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.move(container, subLevelId, targetPosition);
         }
         clearCaches();
     }

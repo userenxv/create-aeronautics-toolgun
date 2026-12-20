@@ -65,16 +65,11 @@ public final class QueryVehicleTeleportScreen extends Screen {
         this.xBox = createCoordinateBox(left + 82, top + 48, 210, this.initialX, "X");
         this.yBox = createCoordinateBox(left + 82, top + 76, 210, this.initialY, "Y");
         this.zBox = createCoordinateBox(left + 82, top + 104, 210, this.initialZ, "Z");
-        this.xBox.setEditable(this.vehicleLoaded);
-        this.yBox.setEditable(this.vehicleLoaded);
-        this.zBox.setEditable(this.vehicleLoaded);
         this.addRenderableWidget(this.xBox);
         this.addRenderableWidget(this.yBox);
         this.addRenderableWidget(this.zBox);
-        if (this.vehicleLoaded) {
-            this.xBox.setFocused(true);
-            this.setInitialFocus(this.xBox);
-        }
+        this.xBox.setFocused(true);
+        this.setInitialFocus(this.xBox);
 
         this.playerTeleportButton = this.addRenderableWidget(new PanelButton(left + 18, top + 138, 284, 20, Component.translatable("screen.create_aeronautics_toolgun.query.teleport_player_to_vehicle"), button -> teleportPlayerToVehicle()));
         this.confirmButton = this.addRenderableWidget(new PanelButton(left + 18, top + 166, 136, 20, Component.translatable("screen.create_aeronautics_toolgun.confirm"), button -> confirm()));
@@ -95,10 +90,6 @@ public final class QueryVehicleTeleportScreen extends Screen {
 
     private void confirm() {
         if (!checkTeleportPermission()) {
-            return;
-        }
-        if (!this.vehicleLoaded) {
-            showClientMessage(Component.translatable("screen.create_aeronautics_toolgun.query.teleport_unloaded_hint"));
             return;
         }
         Double x = parseCoordinate(this.xBox.getValue(), this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getX() : null);
@@ -157,7 +148,7 @@ public final class QueryVehicleTeleportScreen extends Screen {
     private void refreshPermissions() {
         boolean permitted = canTeleport();
         this.playerTeleportButton.active = permitted;
-        this.confirmButton.active = permitted && this.vehicleLoaded;
+        this.confirmButton.active = permitted;
         Tooltip tooltip = permitted ? null : Tooltip.create(Component.translatable(
                 "message.create_aeronautics_toolgun.query_teleport_permission_required"
         ));
