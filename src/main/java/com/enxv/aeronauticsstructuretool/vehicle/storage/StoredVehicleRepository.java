@@ -919,7 +919,7 @@ public final class StoredVehicleRepository {
         GlobalSavedSubLevelPointer actualPointer = new GlobalSavedSubLevelPointer(
                 holdingChunk.getChunkPos(),
                 oldPointer != null ? oldPointer.storageIndex() : 0,
-                oldPointer != null ? oldPointer.storageIndex() : 0);
+                oldPointer != null ? oldPointer.subLevelIndex() : 0);
         holdingChunkMap.snatchAndLoad(actualPointer, subLevelId);
         return container.getSubLevel(subLevelId);
     }
