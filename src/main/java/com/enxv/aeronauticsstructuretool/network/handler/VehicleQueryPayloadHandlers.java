@@ -19,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.joml.Vector3d;
 
+import java.io.IOException;
 import java.util.List;
 
 public final class VehicleQueryPayloadHandlers {
@@ -188,8 +189,7 @@ public final class VehicleQueryPayloadHandlers {
             QueryVehicleActionPayload payload,
             ServerLevel level,
             ServerPlayer player
-    ) {
-        VehicleQueryService.requireLoadedVehicle(level, payload.subLevelId());
+    ) throws IOException {
         if (ToolgunAccessPolicy.holdsSurvivalTool(player)) {
             player.sendSystemMessage(Component.translatable(
                     "message.create_aeronautics_toolgun.survival_tool_restricted",

@@ -34,6 +34,7 @@ import net.minecraft.client.gui.navigation.CommonInputs;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -41,7 +42,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
-import static com.enxv.aeronauticsstructuretool.client.screen.ClientPanelStyle.PANEL;
 import static com.enxv.aeronauticsstructuretool.client.screen.ClientPanelStyle.TEXT_MUTED;
 import static com.enxv.aeronauticsstructuretool.client.screen.ClientPanelStyle.TEXT_PRIMARY;
 import static com.enxv.aeronauticsstructuretool.client.screen.toolmode.ToolModeLayout.PAGE_BUTTON_HEIGHT;
@@ -711,7 +711,6 @@ public final class ToolModeScreen extends Screen {
         NearbyVehicleQueryState.Entry selected = selectedVehicleEntry();
         boolean hasSelection = visible && selected != null;
         boolean usableSelection = hasSelection && !selected.broken();
-        boolean loadedSelection = hasSelection && selected.loaded();
         boolean brokenSelection = hasSelection && selected.broken();
         this.queryTeleportButton.visible = visible && !brokenSelection;
         this.queryRecoverButton.visible = visible && brokenSelection;
@@ -723,9 +722,9 @@ public final class ToolModeScreen extends Screen {
         this.queryTeleportButton.setTooltip(canTeleport ? null : Tooltip.create(Component.translatable(
                 "message.create_aeronautics_toolgun.query_teleport_permission_required"
         )));
+        this.queryRenameButton.active = usableSelection;
         this.queryRecoverButton.active = brokenSelection && !this.survivalRestricted;
-        this.queryRenameButton.active = loadedSelection;
-        this.queryDeleteButton.active = loadedSelection && !this.survivalRestricted;
+        this.queryDeleteButton.active = usableSelection && !this.survivalRestricted;
     }
 
     private NearbyVehicleQueryState.Entry selectedVehicleEntry() {
@@ -923,7 +922,7 @@ public final class ToolModeScreen extends Screen {
     }
 
     @Override
-    public void renderTransparentBackground(GuiGraphics guiGraphics) {
+    public void renderTransparentBackground(@NotNull GuiGraphics guiGraphics) {
     }
 
     @Override

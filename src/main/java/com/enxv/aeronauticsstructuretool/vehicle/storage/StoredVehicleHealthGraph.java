@@ -2,7 +2,6 @@ package com.enxv.aeronauticsstructuretool.vehicle.storage;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,7 +44,7 @@ final class StoredVehicleHealthGraph {
 
     record Node(boolean valid, List<UUID> dependencies) {
         Node {
-            dependencies = Collections.unmodifiableList(new ArrayList<>(dependencies));
+            dependencies = List.copyOf(dependencies);
         }
     }
 }

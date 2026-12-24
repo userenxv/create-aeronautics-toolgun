@@ -4,10 +4,11 @@
   "compatibilityLevel": "JAVA_21",
   "minVersion": "0.8",
   "mixins": [
-    "compat.letitwalk.WalkerCoreBlockEntityMixin",
-    "compat.coasters.RivetBlockEntityMixin",
+    "HoldingChunkMapMixin",
     "compat.coasters.CoasterCartBearingTickCacheMixin",
     "compat.coasters.CoasterCartIdIndexMixin",
+    "compat.coasters.RivetBlockEntityMixin",
+    "compat.letitwalk.WalkerCoreBlockEntityMixin",
     "compat.sable.PhysicsColliderBlockGetterAccess",
     "compat.sable.RapierVoxelColliderBakeryMixin"
   ],
