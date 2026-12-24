@@ -167,7 +167,7 @@ public final class VehicleQueryService {
         clearCaches();
     }
 
-    public static void teleportPlayerAboveVehicle(ServerLevel level, ServerPlayer player, UUID subLevelId) {
+    public static void teleportPlayerAboveVehicle(ServerLevel level, ServerPlayer player, UUID subLevelId) throws IOException {
         BoundingBox3d bounds = findBounds(level, subLevelId);
         if (bounds == null) {
             throw new IllegalArgumentException("target is not available");
@@ -214,7 +214,7 @@ public final class VehicleQueryService {
         return result;
     }
 
-    public static String rename(ServerLevel level, UUID subLevelId, String rawName) {
+    public static String rename(ServerLevel level, UUID subLevelId, String rawName) throws IOException {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
         String name = rawName == null ? "" : rawName.trim();
@@ -231,7 +231,7 @@ public final class VehicleQueryService {
         return name;
     }
 
-    public static void delete(ServerLevel level, UUID subLevelId) {
+    public static void delete(ServerLevel level, UUID subLevelId) throws IOException {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
         if (subLevel instanceof ServerSubLevel serverSubLevel) {
@@ -274,7 +274,7 @@ public final class VehicleQueryService {
         }
     }
 
-    private static BoundingBox3d findBounds(ServerLevel level, UUID subLevelId) {
+    private static BoundingBox3d findBounds(ServerLevel level, UUID subLevelId) throws IOException {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
         if (subLevel instanceof ServerSubLevel serverSubLevel) {
@@ -287,7 +287,7 @@ public final class VehicleQueryService {
         return data == null ? null : new BoundingBox3d(data.bounds());
     }
 
-    private static void requireHealthyStoredVehicle(ServerSubLevelContainer container, UUID subLevelId) {
+    private static void requireHealthyStoredVehicle(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         StoredVehicleSnapshot snapshot = StoredVehicleRepository.findSnapshot(container, subLevelId);
         if (snapshot == null) {
             throw new IllegalArgumentException("target is not available");

@@ -39,7 +39,7 @@ public final class StoredVehicleRepository {
     private StoredVehicleRepository() {
     }
 
-    public static void move(ServerSubLevelContainer container, UUID subLevelId, Vector3d pos) {
+    public static void move(ServerSubLevelContainer container, UUID subLevelId, Vector3d pos) throws IOException {
         SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
         if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
 
@@ -58,7 +58,7 @@ public final class StoredVehicleRepository {
         physicsHandle.addLinearAndAngularVelocity(physicsHandle.getLinearVelocity(new Vector3d()).negate(), physicsHandle.getAngularVelocity(new Vector3d()).negate());
     }
 
-    public static void rename(ServerSubLevelContainer container, UUID subLevelId, String name) {
+    public static void rename(ServerSubLevelContainer container, UUID subLevelId, String name) throws IOException {
         SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
         if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
 
@@ -67,7 +67,7 @@ public final class StoredVehicleRepository {
         container.getHoldingChunkMap().moveToUnloaded(serverSubLevel, new ChunkPos(BlockPos.containing(pos.x, pos.y, pos.z)));
     }
 
-    public static void delete(ServerSubLevelContainer container, UUID subLevelId) {
+    public static void delete(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
         if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
 
@@ -77,39 +77,55 @@ public final class StoredVehicleRepository {
     public static List<StoredVehicleSnapshot> snapshots(ServerSubLevelContainer container) throws IOException {
         SubLevelHoldingChunkMap chunkMap = container.getHoldingChunkMap();
         StoredVehicleView view = storedVehicleView(container);
-        List<StoredVehicleSnapshot> snapshots = new ArrayList<>();
+        Map<UUID, StoredVehicleSnapshot> snapshots = new LinkedHashMap<>();
         if (chunkMap instanceof AccessibleChunkMap) {
             Object2ObjectMap<UUID, HoldingSubLevel> holdingSubLevels = ((AccessibleChunkMap) chunkMap).aeroToolGun$getAllHoldingSubLevels();
             for (UUID subLevelId : holdingSubLevels.keySet()) {
                 HoldingSubLevel holdingSubLevel = holdingSubLevels.get(subLevelId);
+
+                if (holdingSubLevel == null) continue;
+
                 SubLevelData data = holdingSubLevel.data();
                 String fullName = resolveName(data);
                 Vector3d pos = data.pose().position();
-                snapshots.add(new StoredVehicleSnapshot(subLevelId,
-                        fullName.equals(data.uuid().toString()) ? fullName.substring(0, 14) : fullName,
+                snapshots.put(subLevelId, new StoredVehicleSnapshot(subLevelId,
+                        displayName(fullName, data.uuid()),
                         fullName,
                         pos, view.brokenIds().contains(data.uuid())));
             }
         }
-        return List.copyOf(snapshots);
+        StoredSubLevelData stored = StoredSubLevelData.getOrCreate(container.getLevel());
+        for (StoredSubLevelData.StoredSubLevelInfo info : stored.getStoredSubLevels()) {
+            if (snapshots.containsKey(info.subLevelId())) {
+                continue;
+            }
+            String fullName = info.name().isBlank() ? info.subLevelId().toString() : info.name();
+            snapshots.put(info.subLevelId(), new StoredVehicleSnapshot(
+                    info.subLevelId(),
+                    displayName(fullName, info.subLevelId()),
+                    fullName,
+                    new Vector3d(info.pos()),
+                    view.brokenIds().contains(info.subLevelId())
+            ));
+        }
+        return List.copyOf(snapshots.values());
     }
 
-    public static StoredVehicleSnapshot findSnapshot(ServerSubLevelContainer container, UUID subLevelId) {
+    public static StoredVehicleSnapshot findSnapshot(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         if (subLevelId == null) return null;
-        SubLevelHoldingChunkMap chunkMap = container.getHoldingChunkMap();
-        HoldingSubLevel holdingSubLevel = chunkMap.getHoldingSubLevel(subLevelId);
+        HoldingSubLevel holdingSubLevel = resolveHoldingSubLevel(container, subLevelId);
         if (holdingSubLevel == null) return null;
         SubLevelData data = holdingSubLevel.data();
         Vector3d pos = data.pose().position();
         String fullName = resolveName(data);
-        return new StoredVehicleSnapshot(subLevelId, fullName.equals(data.uuid().toString()) ? fullName.substring(0, 14) : fullName, fullName, pos, false);
+        return new StoredVehicleSnapshot(subLevelId, displayName(fullName, data.uuid()), fullName, pos, false);
     }
 
-    public static SubLevelData findData(ServerSubLevelContainer container, UUID subLevelId) {
+    public static SubLevelData findData(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         if (subLevelId == null) {
             return null;
         }
-        HoldingSubLevel holdingSubLevel = container.getHoldingChunkMap().getHoldingSubLevel(subLevelId);
+        HoldingSubLevel holdingSubLevel = resolveHoldingSubLevel(container, subLevelId);
         if (holdingSubLevel != null) {
             return holdingSubLevel.data();
         }
@@ -766,6 +782,10 @@ public final class StoredVehicleRepository {
         return data.uuid().toString();
     }
 
+    private static String displayName(String fullName, UUID subLevelId) {
+        return fullName.equals(subLevelId.toString()) ? fullName.substring(0, 14) : fullName;
+    }
+
     public static void clearCache() {
         StoredVehicleIndex.clear();
     }
@@ -836,20 +856,14 @@ public final class StoredVehicleRepository {
         );
     }
 
-    private static Map<UUID, HoldingSubLevel> inMemorySubLevels(
-            ServerSubLevelContainer container
-    ) throws IOException {
+    private static Map<UUID, HoldingSubLevel> inMemorySubLevels(ServerSubLevelContainer container) {
         Map<UUID, HoldingSubLevel> inMemory = new LinkedHashMap<>();
-        try {
-            for (HoldingSubLevel holdingSubLevel : SableHoldingStorageAccess.holdingSubLevels(container)) {
-                if (holdingSubLevel != null) {
-                    inMemory.put(holdingSubLevel.data().uuid(), holdingSubLevel);
-                }
+        for (HoldingSubLevel holdingSubLevel : SableHoldingStorageAccess.holdingSubLevels(container)) {
+            if (holdingSubLevel != null) {
+                inMemory.put(holdingSubLevel.data().uuid(), holdingSubLevel);
             }
-            return inMemory;
-        } catch (RuntimeException exception) {
-            throw new IOException("failed to enumerate in-memory Sable holding sublevels", exception);
         }
+        return inMemory;
     }
 
     private static boolean isUsableData(SubLevelData data) {
@@ -896,11 +910,11 @@ public final class StoredVehicleRepository {
         return new Vector3d();
     }
 
-    private static StoredSubLevelRecord findRecord(ServerSubLevelContainer container, UUID subLevelId) {
+    private static StoredSubLevelRecord findRecord(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         if (subLevelId == null) {
             return null;
         }
-        HoldingSubLevel holdingSubLevel = container.getHoldingChunkMap().getHoldingSubLevel(subLevelId);
+        HoldingSubLevel holdingSubLevel = resolveHoldingSubLevel(container, subLevelId);
         if (holdingSubLevel != null && holdingSubLevel.pointer() != null) {
             return new StoredSubLevelRecord(holdingSubLevel.data(), holdingSubLevel.pointer());
         }
@@ -908,12 +922,12 @@ public final class StoredVehicleRepository {
         return null;
     }
 
-    private static SubLevel tryLoadSubLevel(ServerSubLevelContainer container, UUID subLevelId) {
+    private static SubLevel tryLoadSubLevel(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         SubLevelHoldingChunkMap holdingChunkMap = container.getHoldingChunkMap();
-        HoldingSubLevel holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
+        HoldingSubLevel holdingSubLevel = resolveHoldingSubLevel(container, subLevelId);
         if (holdingSubLevel == null) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
         SubLevelHoldingChunk holdingChunk = findHoldingChunk(holdingChunkMap, subLevelId);
-        if (holdingChunk == null) throw new IllegalStateException("Sub-level " + subLevelId.toString() + " in the holding chunk map, but it didn't in any holding chunk!");
+        if (holdingChunk == null) throw new IllegalStateException("Sub-level " + subLevelId + " in the holding chunk map, but it didn't in any holding chunk!");
 
         GlobalSavedSubLevelPointer oldPointer = holdingSubLevel.pointer();
         GlobalSavedSubLevelPointer actualPointer = new GlobalSavedSubLevelPointer(
@@ -924,11 +938,49 @@ public final class StoredVehicleRepository {
         return container.getSubLevel(subLevelId);
     }
 
+    private static @Nullable HoldingSubLevel resolveHoldingSubLevel(
+            ServerSubLevelContainer container,
+            UUID subLevelId
+    ) throws IOException {
+        if (subLevelId == null) {
+            return null;
+        }
+        SubLevelHoldingChunkMap holdingChunkMap = container.getHoldingChunkMap();
+        HoldingSubLevel holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
+        if (holdingSubLevel != null) {
+            return holdingSubLevel;
+        }
+        StoredSubLevelData.StoredSubLevelInfo info = StoredSubLevelData.getOrCreate(container.getLevel())
+                .getStoredSubLevel(subLevelId);
+        if (info == null) {
+            return null;
+        }
+        try {
+            SableHoldingStorageAccess.getOrLoadHoldingChunk(container, info.chunkPos(), false);
+        } catch (ReflectiveOperationException exception) {
+            throw new IOException("failed to load the holding chunk for stored sub-level " + subLevelId, exception);
+        }
+        holdingSubLevel = holdingChunkMap.getHoldingSubLevel(subLevelId);
+        if (holdingSubLevel != null) {
+            return holdingSubLevel;
+        }
+        StoredVehicleIndex.Entry entry = StoredVehicleIndex.entries(holdingChunkMap.getStorage()).get(subLevelId);
+        if (entry == null) {
+            return null;
+        }
+        try {
+            SableHoldingStorageAccess.getOrLoadHoldingChunk(container, entry.pointer().chunkPos(), false);
+        } catch (ReflectiveOperationException exception) {
+            throw new IOException("failed to load the holding chunk for indexed sub-level " + subLevelId, exception);
+        }
+        return holdingChunkMap.getHoldingSubLevel(subLevelId);
+    }
+
     private static @Nullable SubLevelHoldingChunk findHoldingChunk(final SubLevelHoldingChunkMap map, final UUID subLevelId) {
         if (!(map instanceof AccessibleChunkMap accessible)) return null;
-        for (final SubLevelHoldingChunk chunk : accessible.aeroToolGun$getLoadedHoldingChunks().values()) {
-            for (final HoldingSubLevel held : chunk.getLoadedHoldingSubLevels()) {
-                if (held.data().uuid().equals(subLevelId)) return chunk;
+        for (final SubLevelHoldingChunk holdingChunk : accessible.aeroToolGun$getLoadedHoldingChunks().values()) {
+            for (final HoldingSubLevel held : holdingChunk.getLoadedHoldingSubLevels()) {
+                if (held.data().uuid().equals(subLevelId)) return holdingChunk;
             }
         }
         return null;
