@@ -1,5 +1,6 @@
 package com.enxv.aeronauticsstructuretool.client.screen.toolmode;
 
+import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
 import com.enxv.aeronauticsstructuretool.BlueprintListEntry;
 import com.enxv.aeronauticsstructuretool.BlueprintSourceType;
 import com.enxv.aeronauticsstructuretool.client.tool.ClientStructureToolHandler;
@@ -309,7 +310,7 @@ public final class ToolModePanelRenderer {
             NearbyVehicleQueryState.Entry entry = query.entries().get(index);
             boolean selected = query.isSelected(entry);
             drawSelectionRow(graphics, listLeft + 2, listRight - 4, rowTop, selected, index == hoveredVehicleIndex);
-            int summaryWidth = Math.min(64, Math.max(0, layout.queryListWidth() - 104));
+            int summaryWidth = Math.clamp(layout.queryListWidth() - 104, 0, 64);
             int rowColor = entry.broken() ? TEXT_ERROR : selected ? TEXT_PRIMARY : TEXT_MUTED;
             graphics.drawString(this.font, this.font.plainSubstrByWidth(entry.displayName(), Math.max(40, layout.queryListWidth() - summaryWidth - 30)), listLeft + 8, rowTop, rowColor, false);
             if (summaryWidth > 0) {
@@ -466,7 +467,9 @@ public final class ToolModePanelRenderer {
         }
         if (!selected.loaded() && !selected.broken()) {
             List<FormattedCharSequence> lines = this.font.split(
-                    Component.translatable("screen.create_aeronautics_toolgun.query.unloaded_hint"),
+                    Component.translatable(SableHoldingStorageAccess.supportsForceLoad()
+                            ? "screen.create_aeronautics_toolgun.query.unloaded_hint"
+                            : "screen.create_aeronautics_toolgun.query.load_first"),
                     previewWidth - 12
             );
             int hintHeight = lines.size() * 9 + 6;
@@ -502,7 +505,7 @@ public final class ToolModePanelRenderer {
             );
             case ROTATE -> Component.literal(
                     ClientToolState.getRotationStep()
-                            + "\u00B0 | "
+                            + "° | "
                             + ClientStructureToolHandler.getPendingRotateAxis().title().getString()
             );
             default -> null;

@@ -1,5 +1,6 @@
 package com.enxv.aeronauticsstructuretool.client.screen;
 
+import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
 import com.enxv.aeronauticsstructuretool.BlueprintListEntry;
 import com.enxv.aeronauticsstructuretool.ClientToolState;
 import com.enxv.aeronauticsstructuretool.ModItems;
@@ -722,9 +723,10 @@ public final class ToolModeScreen extends Screen {
         this.queryTeleportButton.setTooltip(canTeleport ? null : Tooltip.create(Component.translatable(
                 "message.create_aeronautics_toolgun.query_teleport_permission_required"
         )));
-        this.queryRenameButton.active = usableSelection;
+        boolean editable = usableSelection && (selected.loaded() || SableHoldingStorageAccess.supportsForceLoad());
+        this.queryRenameButton.active = editable;
         this.queryRecoverButton.active = brokenSelection && !this.survivalRestricted;
-        this.queryDeleteButton.active = usableSelection && !this.survivalRestricted;
+        this.queryDeleteButton.active = editable && !this.survivalRestricted;
     }
 
     private NearbyVehicleQueryState.Entry selectedVehicleEntry() {

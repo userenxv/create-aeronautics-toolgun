@@ -6,10 +6,12 @@ import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
+import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunk;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunkMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.ObjectSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -41,6 +43,15 @@ public abstract class HoldingChunkMapMixin implements AccessibleChunkMap {
     @Shadow
     @Final
     private ServerSubLevelContainer container;
+
+    @Shadow
+    @Final
+    private ObjectSet<GlobalSavedSubLevelPointer> queuedDeletion;
+
+    @Unique
+    public boolean aeroToolGun$isDeletionQueued(GlobalSavedSubLevelPointer pointer) {
+        return this.queuedDeletion.contains(pointer);
+    }
 
     @Unique
     public final Object2ObjectMap<UUID, HoldingSubLevel> aeroToolGun$getAllHoldingSubLevels() {

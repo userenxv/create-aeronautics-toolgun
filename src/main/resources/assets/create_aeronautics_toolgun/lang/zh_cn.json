@@ -54,6 +54,7 @@
     "screen.create_aeronautics_toolgun.query.select_hint": "从列表或雷达选择一个物理结构，然后在这里管理。",
     "screen.create_aeronautics_toolgun.query.selected": "已选中",
     "screen.create_aeronautics_toolgun.query.preview_loading": "正在读取预览……",
+    "screen.create_aeronautics_toolgun.query.load_first": "移动、改名或删除前，请先加载载具。",
     "screen.create_aeronautics_toolgun.query.unloaded_hint": "未加载。改名和删除时会自动加载。",
     "screen.create_aeronautics_toolgun.query.broken_title": "索引损坏",
     "screen.create_aeronautics_toolgun.query.broken_detail": "Sable 仍保留该载具索引，但载具数据无法完整读取；预览和传送不可用。",
