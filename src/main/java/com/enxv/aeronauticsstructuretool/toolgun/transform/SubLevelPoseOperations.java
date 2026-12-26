@@ -51,19 +51,8 @@ public final class SubLevelPoseOperations {
             throw new IOException("missing sublevel teleport target");
         }
         requireFinite(destination, "sublevel teleport destination");
-        try {
-            PhysicsPipeline pipeline = SablePhysicsPipelineAccess.require(level);
-            if (resetVelocity) {
-                pipeline.resetVelocity(subLevel);
-            }
-            pipeline.teleport(
-                    subLevel,
-                    new Vector3d(destination),
-                    new Quaterniond(subLevel.logicalPose().orientation())
-            );
-        } catch (RuntimeException exception) {
-            throw new IOException("failed to teleport sublevel " + subLevel.getUniqueId(), exception);
-        }
+        subLevel.logicalPose().position().set(destination);
+        synchronize(level, subLevel, resetVelocity);
     }
 
     public static void resizeAtCenter(
@@ -163,6 +152,10 @@ public final class SubLevelPoseOperations {
     }
 
     public static void synchronize(ServerLevel level, ServerSubLevel subLevel) throws IOException {
+        synchronize(level, subLevel, false);
+    }
+
+    private static void synchronize(ServerLevel level, ServerSubLevel subLevel, boolean resetVelocity) throws IOException {
         if (subLevel == null) {
             throw new IOException("missing sublevel pose target");
         }
@@ -170,6 +163,9 @@ public final class SubLevelPoseOperations {
         requireFinite(subLevel.logicalPose().orientation(), "sublevel pose orientation");
         try {
             PhysicsPipeline pipeline = SablePhysicsPipelineAccess.require(level);
+            if (resetVelocity) {
+                pipeline.resetVelocity(subLevel);
+            }
             pipeline.teleport(
                     subLevel,
                     subLevel.logicalPose().position(),

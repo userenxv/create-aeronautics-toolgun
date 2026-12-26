@@ -3,8 +3,8 @@ package com.enxv.aeronauticsstructuretool.vehicle.storage;
 import com.enxv.aeronauticsstructuretool.AeronauticsStructureToolMod;
 import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
+import com.enxv.aeronauticsstructuretool.toolgun.transform.StructureTransformService;
 import dev.ryanhcode.sable.api.SubLevelHelper;
-import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -15,7 +15,6 @@ import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunk;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunkMap;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelStorage;
-import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
@@ -39,22 +38,8 @@ public final class StoredVehicleRepository {
     }
 
     public static void move(ServerSubLevelContainer container, UUID subLevelId, Vector3d pos) throws IOException {
-        SubLevel subLevel = tryLoadSubLevel(container, subLevelId);
-        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) throw new IllegalStateException("No sub-level for " + subLevelId.toString());
-
-        Collection<SubLevel> relatedSublLevels = SubLevelHelper.getConnectedChain(subLevel);
-        relatedSublLevels.remove(subLevel);
-        SubLevelPhysicsSystem physicsSystem = SubLevelPhysicsSystem.get(container.getLevel());
-        RigidBodyHandle physicsHandle = physicsSystem.getPhysicsHandle(serverSubLevel);
-        Vector3d subLevelPos = serverSubLevel.logicalPose().position();
-        for (SubLevel relatedSublevel : relatedSublLevels) {
-            Vector3d relativePos = relatedSublevel.logicalPose().position().sub(subLevelPos, new Vector3d());
-            RigidBodyHandle physicsHandle1 = physicsSystem.getPhysicsHandle((ServerSubLevel) relatedSublevel);
-            physicsHandle1.teleport(pos.add(relativePos, new Vector3d()), relatedSublevel.logicalPose().orientation());
-            physicsHandle1.addLinearAndAngularVelocity(physicsHandle1.getLinearVelocity(new Vector3d()).negate(), physicsHandle1.getAngularVelocity(new Vector3d()).negate());
-        }
-        physicsHandle.teleport(pos, subLevel.logicalPose().orientation());
-        physicsHandle.addLinearAndAngularVelocity(physicsHandle.getLinearVelocity(new Vector3d()).negate(), physicsHandle.getAngularVelocity(new Vector3d()).negate());
+        tryLoadSubLevel(container, subLevelId);
+        StructureTransformService.teleportToWorldPosition(container.getLevel(), subLevelId, pos);
     }
 
     public static void rename(ServerSubLevelContainer container, UUID subLevelId, String name) throws IOException {

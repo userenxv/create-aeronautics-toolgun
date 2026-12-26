@@ -1,10 +1,8 @@
 package com.enxv.aeronauticsstructuretool.blueprint.capture;
 
-import com.enxv.aeronauticsstructuretool.ToolgunConstraintTracker;
+import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockTransform;
 import com.enxv.aeronauticsstructuretool.compat.coasters.CoastersBlueprintCompat;
 import com.enxv.aeronauticsstructuretool.compat.letitwalk.LetItWalkBlueprintCompat;
-import com.enxv.aeronauticsstructuretool.toolgun.constraint.TrackedConstraint;
-import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockTransform;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -65,72 +63,47 @@ public final class ConnectedSubLevelCollector {
             allSublevels.put(subLevel.getUniqueId(), subLevel);
         }
 
-        LinkedHashSet<ServerSubLevel> discovered = new LinkedHashSet<>();
         Map<UUID, Set<UUID>> coasterConnections = CoastersBlueprintCompat.connections(allSublevels.values());
         Map<UUID, Set<UUID>> walkerConnections = LetItWalkBlueprintCompat.connections(allSublevels.values());
-        discovered.add(rootSubLevel);
-        for (SubLevel connected : SubLevelHelper.getConnectedChain(rootSubLevel)) {
-            if (connected instanceof ServerSubLevel serverSubLevel) {
-                discovered.add(serverSubLevel);
-            }
-        }
-
-        Queue<ServerSubLevel> queue = new ArrayDeque<>(discovered);
-        Set<UUID> queued = new LinkedHashSet<>();
-        for (ServerSubLevel subLevel : discovered) {
-            queued.add(subLevel.getUniqueId());
-        }
+        Map<UUID, ServerSubLevel> discovered = new LinkedHashMap<>();
+        Queue<ServerSubLevel> queue = new ArrayDeque<>();
+        enqueueChain(rootSubLevel, discovered, queue);
         while (!queue.isEmpty()) {
             ServerSubLevel current = queue.remove();
-            List<ServerSubLevel> coasterNeighbors = new ArrayList<>();
             for (UUID id : coasterConnections.getOrDefault(current.getUniqueId(), Set.of())) {
-                ServerSubLevel connected = allSublevels.get(id);
-                if (connected != null) coasterNeighbors.add(connected);
+                enqueueChain(allSublevels.get(id), discovered, queue);
             }
-            enqueueNew(coasterNeighbors, discovered, queue, queued);
-            List<ServerSubLevel> walkerNeighbors = new ArrayList<>();
             for (UUID id : walkerConnections.getOrDefault(current.getUniqueId(), Set.of())) {
-                ServerSubLevel connected = allSublevels.get(id);
-                if (connected != null) walkerNeighbors.add(connected);
+                enqueueChain(allSublevels.get(id), discovered, queue);
             }
-            enqueueNew(walkerNeighbors, discovered, queue, queued);
-            enqueueNew(findToolgunConnections(current, allSublevels), discovered, queue, queued);
-            enqueueNew(findDeclaredConnections(level, current, loadedOnly), discovered, queue, queued);
-            if (maximumNeighborGap >= 0.0D) enqueueNew(findNeighbors(current, allSublevels, maximumNeighborGap), discovered, queue, queued);
+            for (ServerSubLevel declared : findDeclaredConnections(level, current, loadedOnly)) {
+                enqueueChain(declared, discovered, queue);
+            }
+            if (maximumNeighborGap >= 1E-7) {
+                for (ServerSubLevel neighbor : findNeighbors(current, allSublevels, maximumNeighborGap)) {
+                    enqueueChain(neighbor, discovered, queue);
+                }
+            }
         }
-        return new ArrayList<>(discovered);
+        return new ArrayList<>(discovered.values());
     }
 
-    private static void enqueueNew(
-            List<ServerSubLevel> candidates,
-            Set<ServerSubLevel> discovered,
-            Queue<ServerSubLevel> queue,
-            Set<UUID> queued
+    private static void enqueueChain(
+            ServerSubLevel root,
+            Map<UUID, ServerSubLevel> discovered,
+            Queue<ServerSubLevel> queue
     ) {
-        for (ServerSubLevel candidate : candidates) {
-            if (queued.add(candidate.getUniqueId())) {
-                discovered.add(candidate);
-                queue.add(candidate);
+        if (root == null || root.isRemoved() || discovered.putIfAbsent(root.getUniqueId(), root) != null) {
+            return;
+        }
+        queue.add(root);
+        // A proximity or compatibility edge can lead to another entire Sable chain.
+        for (SubLevel connected : SubLevelHelper.getConnectedChain(root)) {
+            if (connected instanceof ServerSubLevel part && !part.isRemoved()
+                    && discovered.putIfAbsent(part.getUniqueId(), part) == null) {
+                queue.add(part);
             }
         }
-    }
-
-    private static List<ServerSubLevel> findToolgunConnections(
-            ServerSubLevel current,
-            Map<UUID, ServerSubLevel> allSublevels
-    ) {
-        LinkedHashSet<ServerSubLevel> results = new LinkedHashSet<>();
-        for (TrackedConstraint constraint
-                : ToolgunConstraintTracker.getConstraintsForSubLevel(current.getUniqueId())) {
-            UUID otherId = current.getUniqueId().equals(constraint.firstSubLevelId())
-                    ? constraint.secondSubLevelId()
-                    : constraint.firstSubLevelId();
-            ServerSubLevel other = allSublevels.get(otherId);
-            if (other != null && !other.equals(current)) {
-                results.add(other);
-            }
-        }
-        return new ArrayList<>(results);
     }
 
     private static List<ServerSubLevel> findDeclaredConnections(

@@ -5,13 +5,15 @@ import com.enxv.aeronauticsstructuretool.blueprint.capture.ConnectedSubLevelColl
 import com.enxv.aeronauticsstructuretool.toolgun.constraint.ConstraintPoseTransaction;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static com.enxv.aeronauticsstructuretool.toolgun.ToolgunTransformValidation.requireFinite;
 
@@ -77,23 +79,12 @@ final class RotationSessionManager {
         Quaterniond pendingWorldRotation = selectedOrientation.mul(session.pendingLocalRotation(), new Quaterniond()).normalize();
         Quaterniond worldRotationDelta = new Quaterniond(pendingWorldRotation).mul(new Quaterniond(selectedOrientation).conjugate()).normalize();
 
-        for (SubLevel connectedSubLevel : connectedSubLevels) {
-            UUID subLevelId = connectedSubLevel.getUniqueId();
-            ConstraintPoseTransaction.apply(level, subLevelId, subLevel -> {
-                        Quaterniond currentOrientation = new Quaterniond(subLevel.logicalPose().orientation());
-                        Quaterniond localRotation = new Quaterniond(currentOrientation).conjugate()
-                                .mul(worldRotationDelta)
-                                .mul(currentOrientation)
-                                .normalize();
-                        SubLevelPoseOperations.rotateAroundLocalPoint(
-                                level,
-                                subLevel,
-                                subLevel.logicalPose().transformPositionInverse(pivotWorldPoint, new Vector3d()),
-                                localRotation
-                        );
-                    }
-            );
-        }
+        ConstraintPoseTransaction.applyRigidTransform(level, connectedSubLevels, part -> {
+            var pose = part.logicalPose();
+            pose.position().sub(pivotWorldPoint).rotate(worldRotationDelta).add(pivotWorldPoint);
+            pose.orientation().premul(worldRotationDelta).normalize();
+            SubLevelPoseOperations.synchronize(level, part);
+        });
     }
 
     static void discardPlayer(UUID playerId) {

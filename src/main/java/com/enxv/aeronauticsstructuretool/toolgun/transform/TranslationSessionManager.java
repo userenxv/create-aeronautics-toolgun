@@ -4,14 +4,17 @@ import com.enxv.aeronauticsstructuretool.RotationAxisMode;
 import com.enxv.aeronauticsstructuretool.ToolgunConstraintTracker;
 import com.enxv.aeronauticsstructuretool.blueprint.capture.ConnectedSubLevelCollector;
 import com.enxv.aeronauticsstructuretool.toolgun.constraint.ConstraintPoseTransaction;
+import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Vector3d;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static com.enxv.aeronauticsstructuretool.toolgun.ToolgunTransformValidation.requireFinite;
 
@@ -36,7 +39,6 @@ final class TranslationSessionManager {
         SESSIONS.put(playerId, new TranslationSession(
                 dimensionId(level),
                 subLevelId,
-                new Vector3d(pivotLocalPoint),
                 new Vector3d()
         ));
     }
@@ -69,23 +71,13 @@ final class TranslationSessionManager {
         ServerSubLevel selectedSubLevel = (ServerSubLevel) subLevelContainer.getSubLevel(session.subLevelId);
         if (selectedSubLevel == null) return;
 
-        Vector3d worldOffset = selectedSubLevel.logicalPose().transformNormal(session.pendingLocalOffset, new Vector3d());
+        Vector3d worldOffset = selectedSubLevel.logicalPose().transformNormal(session.pendingLocalOffset(), new Vector3d());
+        if (worldOffset.lengthSquared() <= 1.0E-8D) return;
         List<ServerSubLevel> connectedSubLevels = ConnectedSubLevelCollector.collect(level, selectedSubLevel, 0);
-
-        for (SubLevel connectedSubLevel : connectedSubLevels) {
-            UUID subLevelId = connectedSubLevel.getUniqueId();
-            ConstraintPoseTransaction.apply(level, subLevelId, subLevel -> {
-                Vector3d currentPivotWorld = subLevel.logicalPose().transformPosition(session.pivotLocalPoint(), new Vector3d());
-
-                Vector3d desiredPivotWorld = currentPivotWorld.add(worldOffset, new Vector3d());
-                SubLevelPoseOperations.movePointToWorld(
-                        level,
-                        subLevel,
-                        session.pivotLocalPoint(),
-                        desiredPivotWorld
-                );
-            });
-        }
+        ConstraintPoseTransaction.applyRigidTransform(level, connectedSubLevels, part -> {
+            part.logicalPose().position().add(worldOffset);
+            SubLevelPoseOperations.synchronize(level, part);
+        });
     }
 
     static void teleportToWorldPosition(
@@ -94,15 +86,13 @@ final class TranslationSessionManager {
             Vector3d desiredPosePosition
     ) throws IOException {
         requireFinite(desiredPosePosition, "translation target");
+        ServerSubLevel selected = ConstraintPoseTransaction.requireSubLevel(level, subLevelId);
+        Vector3d origin = new Vector3d(selected.logicalPose().position());
         boolean resetVelocity = ToolgunConstraintTracker.getConstraintsForSubLevel(subLevelId).isEmpty();
-        ConstraintPoseTransaction.apply(level, subLevelId, subLevel ->
-                SubLevelPoseOperations.teleportToWorldPosition(
-                        level,
-                        subLevel,
-                        new Vector3d(desiredPosePosition),
-                        resetVelocity
-                )
-        );
+        ConstraintPoseTransaction.applyRigidTransform(level, SubLevelHelper.getConnectedChain(selected), part -> {
+            Vector3d destination = part.logicalPose().position().sub(origin, new Vector3d()).add(desiredPosePosition);
+            SubLevelPoseOperations.teleportToWorldPosition(level, part, destination, resetVelocity);
+        });
     }
 
     static void discardPlayer(UUID playerId) {
@@ -131,7 +121,6 @@ final class TranslationSessionManager {
     private record TranslationSession(
             String dimensionId,
             UUID subLevelId,
-            Vector3d pivotLocalPoint,
             Vector3d pendingLocalOffset
     ) {
     }

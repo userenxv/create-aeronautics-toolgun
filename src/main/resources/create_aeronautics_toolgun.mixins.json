@@ -5,6 +5,7 @@
   "minVersion": "0.8",
   "mixins": [
     "HoldingChunkMapMixin",
+    "SubLevelHelperMixin",
     "compat.coasters.CoasterCartBearingTickCacheMixin",
     "compat.coasters.CoasterCartIdIndexMixin",
     "compat.coasters.RivetBlockEntityMixin",

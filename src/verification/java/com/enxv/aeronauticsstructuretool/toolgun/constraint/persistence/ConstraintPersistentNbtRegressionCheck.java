@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static com.enxv.aeronauticsstructuretool.toolgun.constraint.persistence.ConstraintNbtKeys.*;
@@ -19,6 +20,36 @@ public final class ConstraintPersistentNbtRegressionCheck {
         verifyUnknownCoordinateSpaceFails();
         verifyMalformedOptionalVectorFails();
         verifyUnknownModeFails();
+        verifyLoadingNeighbors();
+    }
+
+    private static void verifyLoadingNeighbors() {
+        ConstraintSavedData data = new ConstraintSavedData();
+        String dimension = "minecraft:overworld";
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        CompoundTag weld = ConstraintPersistentCodec.write(sampleConstraint());
+        weld.putUUID(FIRST_SUBLEVEL_TAG, a);
+        weld.putUUID(SECOND_SUBLEVEL_TAG, b);
+        weld.putString(MODE_TAG, ConnectionMode.FIXED.name());
+        data.put(ConstraintPersistentCodec.read(weld));
+        require(data.connectedSubLevels(dimension, a).equals(Set.of(b)), "missing forward weld");
+        require(data.connectedSubLevels(dimension, b).equals(Set.of(a)), "missing reverse weld");
+        require(data.connectedSubLevels("minecraft:the_nether", a).isEmpty(), "weld crossed dimensions");
+
+        // Replacing a constraint with the same ID must remove both old directions.
+        weld.putUUID(SECOND_SUBLEVEL_TAG, c);
+        data.put(ConstraintPersistentCodec.read(weld));
+        require(data.connectedSubLevels(dimension, b).isEmpty(), "stale reverse weld");
+        require(data.connectedSubLevels(dimension, a).equals(Set.of(c)), "stale forward weld");
+        weld.putUUID(CONSTRAINT_ID_TAG, UUID.randomUUID());
+        weld.putUUID(FIRST_SUBLEVEL_TAG, b);
+        data.put(ConstraintPersistentCodec.read(weld));
+        require(data.connectedSubLevels(dimension, c).equals(Set.of(a, b)), "missing chained weld");
+        data.removeForSubLevel(dimension, a);
+        require(data.connectedSubLevels(dimension, a).isEmpty(), "removed weld still present");
+        require(data.connectedSubLevels(dimension, c).equals(Set.of(b)), "incorrect neighbors after removal");
     }
 
     private static void verifyVersionedRoundTrip() {
