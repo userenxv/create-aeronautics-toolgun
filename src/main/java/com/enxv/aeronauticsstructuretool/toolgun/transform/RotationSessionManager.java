@@ -1,9 +1,10 @@
 package com.enxv.aeronauticsstructuretool.toolgun.transform;
 
 import com.enxv.aeronauticsstructuretool.RotationAxisMode;
+import com.enxv.aeronauticsstructuretool.blueprint.capture.ConnectedSubLevelCollector;
 import com.enxv.aeronauticsstructuretool.toolgun.constraint.ConstraintPoseTransaction;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Quaterniond;
@@ -59,21 +60,21 @@ final class RotationSessionManager {
 
     static void finish(ServerLevel level, UUID playerId, boolean confirm) throws IOException {
         RotationSession session = SESSIONS.remove(playerId);
-        if (session == null || !session.dimensionId().equals(dimensionId(level))) {
-            return;
-        }
-        if (!confirm) {
-            return;
-        }
+        if (session == null || !session.dimensionId().equals(dimensionId(level))) return;
+        if (!confirm) return;
+
         ServerSubLevelContainer serverSubLevelContainer = ServerSubLevelContainer.getContainer(level);
         if (serverSubLevelContainer == null) return;
-        SubLevel selectedSubLevel = serverSubLevelContainer.getSubLevel(session.subLevelId());
+
+        ServerSubLevel selectedSubLevel = (ServerSubLevel) serverSubLevelContainer.getSubLevel(session.subLevelId());
         if (selectedSubLevel == null) return;
-        Collection<SubLevel> connectedSubLevels = SubLevelHelper.getConnectedChain(selectedSubLevel);
+
+        List<ServerSubLevel> connectedSubLevels = ConnectedSubLevelCollector.collect(level, selectedSubLevel, 0);
 
         Vector3d pivotWorldPoint = selectedSubLevel.logicalPose().transformPosition(session.pivotLocalPoint(), new Vector3d());
-        Quaterniond selectedOrientation = new Quaterniond(selectedSubLevel.logicalPose().orientation());
-        Quaterniond pendingWorldRotation = new Quaterniond(selectedOrientation).mul(session.pendingLocalRotation()).normalize();
+
+        Quaterniond selectedOrientation = selectedSubLevel.logicalPose().orientation();
+        Quaterniond pendingWorldRotation = selectedOrientation.mul(session.pendingLocalRotation(), new Quaterniond()).normalize();
         Quaterniond worldRotationDelta = new Quaterniond(pendingWorldRotation).mul(new Quaterniond(selectedOrientation).conjugate()).normalize();
 
         for (SubLevel connectedSubLevel : connectedSubLevels) {
@@ -100,12 +101,7 @@ final class RotationSessionManager {
     }
 
     static void discardDimension(String dimensionId) {
-        Iterator<RotationSession> iterator = SESSIONS.values().iterator();
-        while (iterator.hasNext()) {
-            if (dimensionId.equals(iterator.next().dimensionId())) {
-                iterator.remove();
-            }
-        }
+        SESSIONS.values().removeIf(rotationSession -> dimensionId.equals(rotationSession.dimensionId()));
     }
 
     private static Quaterniond createDeltaRotation(RotationAxisMode axisMode, double degreesDelta) {

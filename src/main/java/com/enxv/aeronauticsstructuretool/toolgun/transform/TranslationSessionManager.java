@@ -2,9 +2,10 @@ package com.enxv.aeronauticsstructuretool.toolgun.transform;
 
 import com.enxv.aeronauticsstructuretool.RotationAxisMode;
 import com.enxv.aeronauticsstructuretool.ToolgunConstraintTracker;
+import com.enxv.aeronauticsstructuretool.blueprint.capture.ConnectedSubLevelCollector;
 import com.enxv.aeronauticsstructuretool.toolgun.constraint.ConstraintPoseTransaction;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Vector3d;
@@ -59,24 +60,22 @@ final class TranslationSessionManager {
 
     static void finish(ServerLevel level, UUID playerId, boolean confirm) throws IOException {
         TranslationSession session = SESSIONS.remove(playerId);
-        if (session == null || !session.dimensionId().equals(dimensionId(level))) {
-            return;
-        }
-        if (!confirm) {
-            return;
-        }
+        if (session == null || !session.dimensionId().equals(dimensionId(level))) return;
+        if (!confirm) return;
+
         SubLevelContainer subLevelContainer = SubLevelContainer.getContainer(level);
         if (subLevelContainer == null) return;
-        Vector3d worldOffset = new Vector3d(session.pendingLocalOffset());
-        Collection<SubLevel> connectedSubLevels = SubLevelHelper.getConnectedChain(subLevelContainer.getSubLevel(session.subLevelId()));
-        ((SubLevel) (connectedSubLevels.toArray())[0]).logicalPose().orientation().transform(worldOffset);
+
+        ServerSubLevel selectedSubLevel = (ServerSubLevel) subLevelContainer.getSubLevel(session.subLevelId);
+        if (selectedSubLevel == null) return;
+
+        Vector3d worldOffset = selectedSubLevel.logicalPose().transformNormal(session.pendingLocalOffset, new Vector3d());
+        List<ServerSubLevel> connectedSubLevels = ConnectedSubLevelCollector.collect(level, selectedSubLevel, 0);
+
         for (SubLevel connectedSubLevel : connectedSubLevels) {
             UUID subLevelId = connectedSubLevel.getUniqueId();
             ConstraintPoseTransaction.apply(level, subLevelId, subLevel -> {
-                Vector3d currentPivotWorld = subLevel.logicalPose().transformPosition(
-                        new Vector3d(session.pivotLocalPoint()),
-                        new Vector3d()
-                );
+                Vector3d currentPivotWorld = subLevel.logicalPose().transformPosition(session.pivotLocalPoint(), new Vector3d());
 
                 Vector3d desiredPivotWorld = currentPivotWorld.add(worldOffset, new Vector3d());
                 SubLevelPoseOperations.movePointToWorld(
