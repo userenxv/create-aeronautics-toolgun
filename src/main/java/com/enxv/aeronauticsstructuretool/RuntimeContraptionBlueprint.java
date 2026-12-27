@@ -36,7 +36,7 @@ public record RuntimeContraptionBlueprint(
         if (kind == null || kind.isBlank()) {
             throw new IllegalArgumentException("runtime contraption kind is empty");
         }
-        controllerLocalPos = Objects.requireNonNull(controllerLocalPos, "controllerLocalPos");
+        Objects.requireNonNull(controllerLocalPos, "controllerLocalPos");
         if (contraptionTag == null || contraptionTag.isEmpty()) {
             throw new IllegalArgumentException("runtime contraption data is empty");
         }
