@@ -5,6 +5,7 @@ import com.enxv.aeronauticsstructuretool.BlueprintMaterialSummary;
 import com.enxv.aeronauticsstructuretool.ConnectionMode;
 import com.enxv.aeronauticsstructuretool.PlacementSnapMode;
 import com.enxv.aeronauticsstructuretool.RotationAxisMode;
+import com.enxv.aeronauticsstructuretool.RuntimeContraptionBlueprint;
 import com.enxv.aeronauticsstructuretool.blueprint.importer.vmod.VModNativeBlueprintEncoder;
 import com.enxv.aeronauticsstructuretool.WeldSelectionMode;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.BlueprintArchiveCodec;
@@ -15,10 +16,19 @@ import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockDataReader;
 import com.enxv.aeronauticsstructuretool.blueprint.model.NativeBlueprintDocument;
 import com.enxv.aeronauticsstructuretool.blueprint.placement.BlueprintVerticalPlacement;
 import com.enxv.aeronauticsstructuretool.blueprint.placement.CreatePhysicalBlueprintService;
+import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionCodec;
 import com.enxv.aeronauticsstructuretool.blueprint.security.BlueprintBlockEntitySanitizer;
 import com.enxv.aeronauticsstructuretool.blueprint.security.MissingRegistryContentSanitizer;
+import com.enxv.aeronauticsstructuretool.compat.cbc.CbcContraptionTransform;
+import com.enxv.aeronauticsstructuretool.compat.cbc.CbcMountAdapter;
+import com.enxv.aeronauticsstructuretool.compat.cbc.CbcRuntimeContraptionCompat;
+import com.enxv.aeronauticsstructuretool.compat.cbc.mount.CannonMountAdapter;
+import com.enxv.aeronauticsstructuretool.compat.cbc.mount.CubesterCompactMountAdapter;
+import com.enxv.aeronauticsstructuretool.compat.cbc.mount.FirepowerCompactMountAdapter;
+import com.enxv.aeronauticsstructuretool.compat.cbc.mount.FixedMountAdapter;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -28,6 +38,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.LoadingModList;
 import org.joml.Vector3d;
 
@@ -54,6 +68,76 @@ public final class BlueprintDataRegressionCheck {
         verifyMaterialAccounting();
         verifyVModImport();
         verifySynaxisFlapRuntimeCodec();
+        verifyCannonPreviewPose();
+        verifyCannonMountTransforms();
+    }
+
+    private static void verifyCannonPreviewPose() throws IOException {
+        // Use the same six-way facing property as a fixed mount without requiring CBC.
+        var mount = Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH);
+        BlockPos pos = new BlockPos(12, 40, -9);
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Type", "createbigcannons:mounted_cannon");
+        tag.putString("InitialOrientation", "west");
+        var fixed = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
+                pos, tag, "", 0, 90, 0, "west", Map.of());
+        var pose = CbcRuntimeContraptionCompat.previewPose(fixed, mount);
+        require(pose.anchor().equals(pos.north()), "fixed mount anchor followed the barrel instead of the mount");
+        Vector3d muzzle = pose.rotation().transform(new Vector3d(-2, 0, 0));
+        require(muzzle.distance(-2, 0, 0) < 1e-8, "initial cannon yaw was applied twice");
+
+        var tilted = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
+                pos, tag, "", 0, 0, 30, "", Map.of());
+        var angled = CbcRuntimeContraptionCompat.previewPose(tilted, mount);
+        require(angled.anchor().equals(pos.north()), "pitch moved the cannon anchor");
+        require(angled.rotation().transform(new Vector3d(-2, 0, 0)).distance(0, -1, Math.sqrt(3)) < 1e-8,
+                "legacy cannon orientation, yaw or pitch was not applied in the correct order");
+
+        var south = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
+                pos, tag, "", 0, 0, 30, "south", Map.of());
+        var otherAxis = CbcRuntimeContraptionCompat.previewPose(south, mount);
+        require(otherAxis.rotation().transform(new Vector3d(0, 0, 2)).distance(0, -1, Math.sqrt(3)) < 1e-8,
+                "north/south cannons must pitch around the X axis");
+    }
+
+    private static void verifyCannonMountTransforms() throws ReflectiveOperationException {
+        // Exercise the mount properties without requiring any optional mods.
+        var horizontal = Blocks.FURNACE.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST);
+        var facing = Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.WEST);
+        var vertical = Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                .setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.DOWN);
+        BlockPos local = new BlockPos(1032, 129, 1032);
+        BlockPos plot = new BlockPos(20481032, 129, 20483080);
+        CompoundTag tag = new CompoundTag();
+        tag.putString("InitialOrientation", "west");
+        var cannon = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
+                local, tag, "", 0, 130, -8, "", Map.of());
+
+        record Mount(CbcMountAdapter adapter, BlockState state, BlockPos offset, float yaw) {}
+        for (Mount mount : List.of(
+                new Mount(new FixedMountAdapter(), facing, BlockPos.ZERO.west(), 130),
+                new Mount(new CannonMountAdapter(), vertical, BlockPos.ZERO.above(2), 130),
+                new Mount(new CannonMountAdapter(), vertical.setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.UP),
+                        BlockPos.ZERO.below(2), 130),
+                new Mount(new CubesterCompactMountAdapter(), horizontal, BlockPos.ZERO.north(), 90),
+                new Mount(new CubesterCompactMountAdapter(), facing, BlockPos.ZERO.north(), 90),
+                new Mount(new FirepowerCompactMountAdapter(), horizontal, BlockPos.ZERO.south(), 130)
+        )) {
+            var preview = CbcContraptionTransform.resolve(mount.adapter(), cannon, local, mount.state());
+            var placed = CbcContraptionTransform.resolve(mount.adapter(), cannon, plot, mount.state());
+            String name = mount.adapter().blockClassName();
+            require(preview.anchor().equals(local.offset(mount.offset())), name + " incorrect preview anchor");
+            require(placed.entityPosition().equals(Vec3.atBottomCenterOf(plot.offset(mount.offset()))),
+                    name + " incorrect entity position");
+            require(preview.rotation().equals(placed.rotation()), name + " preview and placed rotations differ");
+            require(placed.initial() == Direction.WEST && placed.yaw() == mount.yaw() && placed.pitch() == -8
+                    && placed.mountPitch() == 8, name + " lost the saved cannon orientation");
+        }
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            var pose = new CbcContraptionTransform(local, direction, 0, 12);
+            boolean inverted = direction == Direction.WEST || direction == Direction.SOUTH;
+            require(pose.mountPitch() == (inverted ? -12 : 12), "incorrect mount pitch for " + direction);
+        }
     }
 
     private static void verifySynaxisFlapRuntimeCodec() throws Exception {

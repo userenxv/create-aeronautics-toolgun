@@ -52,7 +52,12 @@ public final class RuntimeContraptionCaptureService {
 
         int scannedEntities = 0;
         int supportedEntities = 0;
-        for (Entity entity : transform.findEntities(level)) {
+        // A cannon mounted two blocks above the plot may never intersect its static block bounds.
+        // Its controller still belongs to the plot, even when the entire barrel is outside.
+        for (Entity entity : level.getAllEntities()) {
+            if (!entity.isAlive()) {
+                continue;
+            }
             scannedEntities++;
             if (!CbcRuntimeContraptionCompat.isPitchEntity(entity)) {
                 continue;
@@ -60,16 +65,14 @@ public final class RuntimeContraptionCaptureService {
             supportedEntities++;
             BlockPos controllerPos = RuntimeContraptionEntities.controllerPos(entity);
             if (controllerPos == null) {
+                if (!entity.getBoundingBox().intersects(transform.plotBounds())) {
+                    continue;
+                }
                 throw new IllegalStateException(
                         "supported runtime contraption has no readable controller: " + entity.getType()
                 );
             }
             if (!transform.containsPlotAbsolute(controllerPos)) {
-                AeronauticsStructureToolMod.LOGGER.warn(
-                        "Runtime contraption {} was excluded because controller {} is outside the captured plot",
-                        entity.getType(),
-                        controllerPos
-                );
                 continue;
             }
             RuntimeContraptionBlueprint blueprint = CbcRuntimeContraptionCompat.capture(

@@ -2,6 +2,7 @@ package com.enxv.aeronauticsstructuretool.blueprint.preview;
 
 import com.enxv.aeronauticsstructuretool.RuntimeContraptionBlueprint;
 import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionCodec;
+import com.enxv.aeronauticsstructuretool.compat.cbc.CbcRuntimeContraptionCompat;
 import com.simibubi.create.content.contraptions.Contraption;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,8 +60,22 @@ public final class RuntimeContraptionPreviewReader {
             }
             BlockPos controllerPos = blueprint.controllerLocalPos();
             BlockState controller = controllerStates.get(controllerPos);
-            BlockPos anchorPos = resolveAnchor(blueprint, controller);
-            Quaterniond rotation = previewRotation(blueprint, controller);
+            BlockPos anchorPos;
+            Quaterniond rotation;
+            if (RuntimeContraptionCodec.CBC_PITCH_KIND.equals(blueprint.kind())) {
+                var pose = CbcRuntimeContraptionCompat.previewPose(blueprint, controller);
+                anchorPos = pose.anchor();
+                rotation = pose.rotation();
+            } else {
+                Direction facing = controllerFacing(blueprint, controller);
+                anchorPos = controllerPos.relative(facing);
+                double angle = Math.toRadians(blueprint.angle());
+                rotation = switch (facing.getAxis()) {
+                    case X -> new Quaterniond().rotationX(angle);
+                    case Y -> new Quaterniond().rotationY(angle);
+                    case Z -> new Quaterniond().rotationZ(angle);
+                };
+            }
             try {
                 Contraption contraption = Contraption.fromNBT(level, blueprint.contraptionTag().copy(), false);
                 if (contraption == null || contraption.getBlocks() == null) {
@@ -89,26 +104,10 @@ public final class RuntimeContraptionPreviewReader {
         return blocks;
     }
 
-    private static Quaterniond previewRotation(RuntimeContraptionBlueprint blueprint, BlockState controller) {
-        if (!RuntimeContraptionCodec.CREATE_CONTROLLED_KIND.equals(blueprint.kind())
-                && !RuntimeContraptionCodec.SYNAXIS_FLAP_KIND.equals(blueprint.kind())) {
-            return new Quaterniond();
-        }
-        double angle = Math.toRadians(blueprint.angle());
-        return switch (controller.getValue(BlockStateProperties.FACING).getAxis()) {
-            case X -> new Quaterniond().rotationX(angle);
-            case Y -> new Quaterniond().rotationY(angle);
-            case Z -> new Quaterniond().rotationZ(angle);
-        };
-    }
-
-    private static BlockPos resolveAnchor(
+    private static Direction controllerFacing(
             RuntimeContraptionBlueprint blueprint,
             @Nullable BlockState controllerState
     ) throws IOException {
-        if (RuntimeContraptionCodec.CBC_PITCH_KIND.equals(blueprint.kind())) {
-            return resolveCbcPitchAnchor(blueprint, controllerState);
-        }
         if (!RuntimeContraptionCodec.CREATE_CONTROLLED_KIND.equals(blueprint.kind())
                 && !RuntimeContraptionCodec.SYNAXIS_FLAP_KIND.equals(blueprint.kind())) {
             throw new IOException("unsupported runtime contraption kind: " + blueprint.kind());
@@ -117,28 +116,7 @@ public final class RuntimeContraptionPreviewReader {
         if (controllerState == null || !controllerState.hasProperty(BlockStateProperties.FACING)) {
             throw new IOException("runtime contraption controller has no facing state at " + controllerPos.toShortString());
         }
-        return controllerPos.relative(controllerState.getValue(BlockStateProperties.FACING));
-    }
-
-    private static BlockPos resolveCbcPitchAnchor(
-            RuntimeContraptionBlueprint blueprint,
-            @Nullable BlockState controllerState
-    ) throws IOException {
-        BlockPos controllerPos = blueprint.controllerLocalPos();
-        if (controllerState != null && controllerState.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
-            return controllerPos.relative(controllerState.getValue(BlockStateProperties.VERTICAL_DIRECTION), -2);
-        }
-        if (controllerState != null && controllerState.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-            return controllerPos.relative(controllerState.getValue(BlockStateProperties.HORIZONTAL_FACING));
-        }
-        Direction initial = Direction.byName(blueprint.initialOrientation());
-        if (blueprint.entityClassName().contains("PitchOrientedContraptionEntity")) {
-            if (initial == null) {
-                throw new IOException("CBC runtime contraption has invalid initial orientation");
-            }
-            return controllerPos.relative(initial);
-        }
-        throw new IOException("CBC runtime contraption controller state is unsupported at " + controllerPos.toShortString());
+        return controllerState.getValue(BlockStateProperties.FACING);
     }
 
     private static CompoundTag withPosition(@Nullable CompoundTag tag, BlockPos pos) {
