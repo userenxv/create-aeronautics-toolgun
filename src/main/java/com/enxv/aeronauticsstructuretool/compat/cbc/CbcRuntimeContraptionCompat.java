@@ -14,10 +14,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -31,14 +28,12 @@ public final class CbcRuntimeContraptionCompat {
             "rbasamoyai.createbigcannons.cannon_control.fixed_cannon_mount.FixedCannonMountBlockEntity";
     private static final String CANNON_MOUNT_BLOCK_ENTITY_CLASS =
             "rbasamoyai.createbigcannons.cannon_control.cannon_mount.CannonMountBlockEntity";
-    private static final String FIREPOWER_COMPACT_MOUNT_BLOCK_CLASS =
-            "com.cbcfirepowercomponents.content.compact_cannon_mount.CompactCannonMountBlock";
-    private static final String FIREPOWER_COMPACT_MOUNT_BLOCK_ENTITY_CLASS = FIREPOWER_COMPACT_MOUNT_BLOCK_CLASS + "Entity";
+    private static final String FIREPOWER_COMPACT_MOUNT_BLOCK_ENTITY_CLASS =
+            "com.cbcfirepowercomponents.content.compact_cannon_mount.CompactCannonMountBlockEntity";
     private static final String FIREPOWER_COMPACT_AUTOCANNON_MOUNT_BLOCK_CLASS =
             "com.cbcfirepowercomponents.content.compact_cannon_mount.CompactAutocannonMountBlock";
-    private static final String CUBESTER_COMPACT_MOUNT_BLOCK_CLASS =
-            "com.cubester.cbc_compact_mount.content.CompactCannonMountBlock";
-    private static final String CUBESTER_COMPACT_MOUNT_BLOCK_ENTITY_CLASS = CUBESTER_COMPACT_MOUNT_BLOCK_CLASS + "Entity";
+    private static final String CUBESTER_COMPACT_MOUNT_BLOCK_ENTITY_CLASS =
+            "com.cubester.cbc_compact_mount.content.CompactCannonMountBlockEntity";
 
     private static volatile ClassSet classes;
 
@@ -48,71 +43,6 @@ public final class CbcRuntimeContraptionCompat {
     public static boolean isPitchEntity(Entity entity) {
         Class<?> pitchEntityClass = optionalClasses().pitchEntity();
         return pitchEntityClass != null && pitchEntityClass.isInstance(entity);
-    }
-
-    public record PreviewPose(BlockPos anchor, Quaterniond rotation) {
-    }
-
-    public static PreviewPose previewPose(
-            RuntimeContraptionBlueprint blueprint, @Nullable BlockState controller
-    ) throws IOException {
-        String orientation = blueprint.initialOrientation();
-        if (orientation.isBlank()) {
-            orientation = blueprint.contraptionTag().getString("InitialOrientation");
-        }
-        Direction initial = orientation.isBlank() ? Direction.NORTH : Direction.byName(orientation);
-        if (initial == null) {
-            throw new IOException("CBC runtime contraption has invalid initial orientation: " + orientation);
-        }
-
-        // CBC rotates the barrel about its anchor block. The mount can face across the barrel.
-        BlockPos pos = blueprint.controllerLocalPos();
-        BlockPos anchor;
-        try {
-            anchor = controller == null ? null : mountAnchor(pos, controller);
-        } catch (ReflectiveOperationException exception) {
-            throw new IOException("failed to resolve CBC mount at " + pos.toShortString(), exception);
-        }
-        if (anchor == null) {
-            if (!blueprint.entityClassName().contains("PitchOrientedContraptionEntity")) {
-                throw new IOException("CBC runtime contraption controller state is unsupported at " + pos.toShortString());
-            }
-            anchor = pos.relative(initial);
-        }
-
-        // Match PitchOrientedContraptionEntityMixin.applyLocalTransforms at the saved pose.
-        Quaterniond rotation = new Quaterniond().rotationY(Math.toRadians(initial.toYRot() - blueprint.yaw()));
-        double pitch = Math.toRadians(blueprint.pitch());
-        if (initial.getAxis() == Direction.Axis.X) {
-            rotation.rotateZ(pitch);
-        } else {
-            rotation.rotateX(pitch);
-        }
-        return new PreviewPose(anchor, rotation);
-    }
-
-    private static @Nullable BlockPos mountAnchor(BlockPos controllerPos, BlockState state)
-            throws ReflectiveOperationException {
-        String blockClass = state.getBlock().getClass().getName();
-        if (FIREPOWER_COMPACT_AUTOCANNON_MOUNT_BLOCK_CLASS.equals(blockClass)
-                || (FIREPOWER_COMPACT_MOUNT_BLOCK_CLASS.equals(blockClass)
-                && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING))) {
-            Direction side = resolveFirepowerCompactCannonSide(state, requiredFirepowerAutocannonBlockClass());
-            return controllerPos.relative(side);
-        }
-        if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
-            return controllerPos.relative(state.getValue(BlockStateProperties.VERTICAL_DIRECTION), -2);
-        }
-        Direction facing = state.getOptionalValue(BlockStateProperties.FACING)
-                .or(() -> state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING))
-                .orElse(null);
-        if (facing == null) {
-            return null;
-        }
-        if (CUBESTER_COMPACT_MOUNT_BLOCK_CLASS.equals(blockClass) && facing.getAxis().isHorizontal()) {
-            facing = facing.getClockWise();
-        }
-        return controllerPos.relative(facing);
     }
 
     public static RuntimeContraptionBlueprint capture(

@@ -5,7 +5,6 @@ import com.enxv.aeronauticsstructuretool.BlueprintMaterialSummary;
 import com.enxv.aeronauticsstructuretool.ConnectionMode;
 import com.enxv.aeronauticsstructuretool.PlacementSnapMode;
 import com.enxv.aeronauticsstructuretool.RotationAxisMode;
-import com.enxv.aeronauticsstructuretool.RuntimeContraptionBlueprint;
 import com.enxv.aeronauticsstructuretool.blueprint.importer.vmod.VModNativeBlueprintEncoder;
 import com.enxv.aeronauticsstructuretool.WeldSelectionMode;
 import com.enxv.aeronauticsstructuretool.blueprint.codec.BlueprintArchiveCodec;
@@ -16,13 +15,10 @@ import com.enxv.aeronauticsstructuretool.blueprint.geometry.PlotBlockDataReader;
 import com.enxv.aeronauticsstructuretool.blueprint.model.NativeBlueprintDocument;
 import com.enxv.aeronauticsstructuretool.blueprint.placement.BlueprintVerticalPlacement;
 import com.enxv.aeronauticsstructuretool.blueprint.placement.CreatePhysicalBlueprintService;
-import com.enxv.aeronauticsstructuretool.blueprint.runtime.RuntimeContraptionCodec;
 import com.enxv.aeronauticsstructuretool.blueprint.security.BlueprintBlockEntitySanitizer;
 import com.enxv.aeronauticsstructuretool.blueprint.security.MissingRegistryContentSanitizer;
-import com.enxv.aeronauticsstructuretool.compat.cbc.CbcRuntimeContraptionCompat;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -32,8 +28,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.fml.loading.LoadingModList;
 import org.joml.Vector3d;
 
@@ -60,35 +54,6 @@ public final class BlueprintDataRegressionCheck {
         verifyMaterialAccounting();
         verifyVModImport();
         verifySynaxisFlapRuntimeCodec();
-        verifyCannonPreviewPose();
-    }
-
-    private static void verifyCannonPreviewPose() throws IOException {
-        // Use the same six-way facing property as a fixed mount without requiring CBC.
-        var mount = Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH);
-        BlockPos pos = new BlockPos(12, 40, -9);
-        CompoundTag tag = new CompoundTag();
-        tag.putString("Type", "createbigcannons:mounted_cannon");
-        tag.putString("InitialOrientation", "west");
-        var fixed = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
-                pos, tag, "", 0, 90, 0, "west", Map.of());
-        var pose = CbcRuntimeContraptionCompat.previewPose(fixed, mount);
-        require(pose.anchor().equals(pos.north()), "fixed mount anchor followed the barrel instead of the mount");
-        Vector3d muzzle = pose.rotation().transform(new Vector3d(-2, 0, 0));
-        require(muzzle.distance(-2, 0, 0) < 1e-8, "initial cannon yaw was applied twice");
-
-        var tilted = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
-                pos, tag, "", 0, 0, 30, "", Map.of());
-        var angled = CbcRuntimeContraptionCompat.previewPose(tilted, mount);
-        require(angled.anchor().equals(pos.north()), "pitch moved the cannon anchor");
-        require(angled.rotation().transform(new Vector3d(-2, 0, 0)).distance(0, -1, Math.sqrt(3)) < 1e-8,
-                "legacy cannon orientation, yaw or pitch was not applied in the correct order");
-
-        var south = new RuntimeContraptionBlueprint(RuntimeContraptionCodec.CBC_PITCH_KIND,
-                pos, tag, "", 0, 0, 30, "south", Map.of());
-        var otherAxis = CbcRuntimeContraptionCompat.previewPose(south, mount);
-        require(otherAxis.rotation().transform(new Vector3d(0, 0, 2)).distance(0, -1, Math.sqrt(3)) < 1e-8,
-                "north/south cannons must pitch around the X axis");
     }
 
     private static void verifySynaxisFlapRuntimeCodec() throws Exception {
