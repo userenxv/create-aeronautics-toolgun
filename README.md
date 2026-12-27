@@ -14,12 +14,14 @@ E. Preservation of supported constraints, contraptions, wires, ropes, and block-
 
 A. Java 21  
 B. Minecraft 1.21.1  
-C. NeoForge 21.1.228 or newer  
+C. NeoForge 21.1.248 or newer\
 D. Create 6.0.10  
 E. Sable 1.1.3–2.x  
 F. Create Aeronautics 1.1.3–1.x  
 
 The current development target is Sable 2.0.3 and Create Aeronautics 1.3.0.
+
+On Sable versions without `snatchAndLoad` (including 1.1.3), load the vehicle before renaming, deleting, or moving it. You can still query unloaded vehicles and teleport above them.
 
 ## Building
 

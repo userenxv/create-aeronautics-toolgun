@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@SuppressWarnings("UnstableApiUsage")
 final class StoredVehicleIndex {
     private static final Pattern REGION_FILE_PATTERN = Pattern.compile("^r\\.(-?\\d+)\\.(-?\\d+)\\.slvlr$");
     private static final Map<Path, CachedIndex> CACHE = new HashMap<>();
@@ -32,6 +33,7 @@ final class StoredVehicleIndex {
     static Map<UUID, Entry> entries(SubLevelStorage storage) throws IOException {
         return snapshot(storage).entries();
     }
+
 
     static Snapshot snapshot(SubLevelStorage storage) throws IOException {
         Path folder = storage.getFolder().toAbsolutePath().normalize();
@@ -110,14 +112,6 @@ final class StoredVehicleIndex {
                         if (data == null) {
                             AeronauticsStructureToolMod.LOGGER.warn(
                                     "Stored sublevel pointer {} in holding chunk {} could not be loaded",
-                                    pointer,
-                                    chunkPos
-                            );
-                            continue;
-                        }
-                        if (data.uuid() == null) {
-                            AeronauticsStructureToolMod.LOGGER.warn(
-                                    "Stored sublevel pointer {} in holding chunk {} has no UUID",
                                     pointer,
                                     chunkPos
                             );

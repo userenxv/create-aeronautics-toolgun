@@ -1,7 +1,7 @@
 package com.enxv.aeronauticsstructuretool.vehicle.query;
 
-import com.enxv.aeronauticsstructuretool.ToolgunConstraintTracker;
 import com.enxv.aeronauticsstructuretool.blueprint.capture.NativeBlueprintCaptureService;
+import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import com.enxv.aeronauticsstructuretool.toolgun.transform.StructureTransformService;
 import com.enxv.aeronauticsstructuretool.vehicle.storage.StoredVehicleRepository;
 import com.enxv.aeronauticsstructuretool.vehicle.storage.StoredVehicleSnapshot;
@@ -10,7 +10,6 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import com.enxv.aeronauticsstructuretool.blueprint.lifecycle.SubLevelRemovalCoordinator;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -18,15 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.joml.Vector3d;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 public final class VehicleQueryService {
     private static final long RESULT_CACHE_TTL_MS = 1000L;
@@ -56,6 +47,7 @@ public final class VehicleQueryService {
     ) throws IOException {
         ServerSubLevelContainer container = requireContainer(level);
         int range = sanitizeRange(rawRange, survivalTool);
+        //noinspection UnstableApiUsage
         QueryResultCacheKey cacheKey = new QueryResultCacheKey(
                 level.dimension().location().toString(),
                 container.getHoldingChunkMap().getStorage().getFolder().toAbsolutePath().normalize().toString(),
@@ -166,19 +158,16 @@ public final class VehicleQueryService {
     public static void teleportVehicle(ServerLevel level, UUID subLevelId, Vector3d targetPosition) throws Exception {
         ServerSubLevelContainer container = requireContainer(level);
         SubLevel subLevel = container.getSubLevel(subLevelId);
-        if (subLevel instanceof ServerSubLevel) {
+        if (subLevel != null) {
             StructureTransformService.teleportToWorldPosition(level, subLevelId, targetPosition);
         } else {
-            throw new IllegalStateException("vehicle is not loaded; teleport is unavailable");
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.move(container, subLevelId, targetPosition);
         }
         clearCaches();
     }
 
-    public static void teleportPlayerAboveVehicle(
-            ServerLevel level,
-            ServerPlayer player,
-            UUID subLevelId
-    ) throws IOException {
+    public static void teleportPlayerAboveVehicle(ServerLevel level, ServerPlayer player, UUID subLevelId) throws IOException {
         BoundingBox3d bounds = findBounds(level, subLevelId);
         if (bounds == null) {
             throw new IllegalArgumentException("target is not available");
@@ -225,25 +214,33 @@ public final class VehicleQueryService {
         return result;
     }
 
-    public static String rename(ServerLevel level, UUID subLevelId, String rawName) {
-        ServerSubLevel subLevel = requireLoaded(level, subLevelId);
+    public static String rename(ServerLevel level, UUID subLevelId, String rawName) throws IOException {
+        ServerSubLevelContainer container = requireContainer(level);
+        SubLevel subLevel = container.getSubLevel(subLevelId);
         String name = rawName == null ? "" : rawName.trim();
         if (name.isEmpty()) {
             throw new IllegalArgumentException("missing name");
         }
-        subLevel.setName(name);
+        if (subLevel instanceof ServerSubLevel) {
+            subLevel.setName(name);
+        } else {
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.rename(container, subLevelId, name);
+        }
         clearCaches();
         return name;
     }
 
-    public static void delete(ServerLevel level, UUID subLevelId) {
-        ServerSubLevel subLevel = requireLoaded(level, subLevelId);
-        SubLevelRemovalCoordinator.remove(level, requireContainer(level), List.of(subLevel));
+    public static void delete(ServerLevel level, UUID subLevelId) throws IOException {
+        ServerSubLevelContainer container = requireContainer(level);
+        SubLevel subLevel = container.getSubLevel(subLevelId);
+        if (subLevel instanceof ServerSubLevel serverSubLevel) {
+            SubLevelRemovalCoordinator.remove(level, container, List.of(serverSubLevel));
+        } else {
+            requireHealthyStoredVehicle(container, subLevelId);
+            StoredVehicleRepository.delete(container, subLevelId);
+        }
         clearCaches();
-    }
-
-    public static void requireLoadedVehicle(ServerLevel level, UUID subLevelId) {
-        requireLoaded(level, subLevelId);
     }
 
     public static void clearCaches() {
@@ -290,10 +287,7 @@ public final class VehicleQueryService {
         return data == null ? null : new BoundingBox3d(data.bounds());
     }
 
-    private static void requireHealthyStoredVehicle(
-            ServerSubLevelContainer container,
-            UUID subLevelId
-    ) throws IOException {
+    private static void requireHealthyStoredVehicle(ServerSubLevelContainer container, UUID subLevelId) throws IOException {
         StoredVehicleSnapshot snapshot = StoredVehicleRepository.findSnapshot(container, subLevelId);
         if (snapshot == null) {
             throw new IllegalArgumentException("target is not available");
@@ -301,14 +295,6 @@ public final class VehicleQueryService {
         if (snapshot.broken()) {
             throw new IllegalStateException("Sable storage index exists, but the vehicle data is incomplete");
         }
-    }
-
-    private static ServerSubLevel requireLoaded(ServerLevel level, UUID subLevelId) {
-        SubLevel subLevel = requireContainer(level).getSubLevel(subLevelId);
-        if (!(subLevel instanceof ServerSubLevel serverSubLevel)) {
-            throw new IllegalArgumentException("target is not a physical structure");
-        }
-        return serverSubLevel;
     }
 
     private static ServerSubLevelContainer requireContainer(ServerLevel level) {

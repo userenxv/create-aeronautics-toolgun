@@ -1,5 +1,6 @@
 package com.enxv.aeronauticsstructuretool.client.screen;
 
+import com.enxv.aeronauticsstructuretool.compat.sable.SableHoldingStorageAccess;
 import com.enxv.aeronauticsstructuretool.QueryVehicleActionPayload;
 import com.enxv.aeronauticsstructuretool.client.tool.ClientHeldToolState;
 import net.minecraft.client.gui.GuiGraphics;
@@ -65,13 +66,14 @@ public final class QueryVehicleTeleportScreen extends Screen {
         this.xBox = createCoordinateBox(left + 82, top + 48, 210, this.initialX, "X");
         this.yBox = createCoordinateBox(left + 82, top + 76, 210, this.initialY, "Y");
         this.zBox = createCoordinateBox(left + 82, top + 104, 210, this.initialZ, "Z");
-        this.xBox.setEditable(this.vehicleLoaded);
-        this.yBox.setEditable(this.vehicleLoaded);
-        this.zBox.setEditable(this.vehicleLoaded);
         this.addRenderableWidget(this.xBox);
         this.addRenderableWidget(this.yBox);
         this.addRenderableWidget(this.zBox);
-        if (this.vehicleLoaded) {
+        boolean movable = canMoveVehicle();
+        this.xBox.setEditable(movable);
+        this.yBox.setEditable(movable);
+        this.zBox.setEditable(movable);
+        if (movable) {
             this.xBox.setFocused(true);
             this.setInitialFocus(this.xBox);
         }
@@ -93,12 +95,12 @@ public final class QueryVehicleTeleportScreen extends Screen {
         return box;
     }
 
+    private boolean canMoveVehicle() {
+        return this.vehicleLoaded || SableHoldingStorageAccess.supportsForceLoad();
+    }
+
     private void confirm() {
-        if (!checkTeleportPermission()) {
-            return;
-        }
-        if (!this.vehicleLoaded) {
-            showClientMessage(Component.translatable("screen.create_aeronautics_toolgun.query.teleport_unloaded_hint"));
+        if (!canMoveVehicle() || !checkTeleportPermission()) {
             return;
         }
         Double x = parseCoordinate(this.xBox.getValue(), this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getX() : null);
@@ -157,7 +159,7 @@ public final class QueryVehicleTeleportScreen extends Screen {
     private void refreshPermissions() {
         boolean permitted = canTeleport();
         this.playerTeleportButton.active = permitted;
-        this.confirmButton.active = permitted && this.vehicleLoaded;
+        this.confirmButton.active = permitted && canMoveVehicle();
         Tooltip tooltip = permitted ? null : Tooltip.create(Component.translatable(
                 "message.create_aeronautics_toolgun.query_teleport_permission_required"
         ));
@@ -203,7 +205,9 @@ public final class QueryVehicleTeleportScreen extends Screen {
                 this.font,
                 Component.translatable(this.vehicleLoaded
                         ? "screen.create_aeronautics_toolgun.query.teleport_blank_player_hint"
-                        : "screen.create_aeronautics_toolgun.query.teleport_unloaded_hint"),
+                        : canMoveVehicle()
+                                ? "screen.create_aeronautics_toolgun.query.teleport_unloaded_hint"
+                                : "screen.create_aeronautics_toolgun.query.load_first"),
                 left + 18,
                 top + 126,
                 TEXT_MUTED,

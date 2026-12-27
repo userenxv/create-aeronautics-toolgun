@@ -14,7 +14,10 @@ import org.joml.Vector3d;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.enxv.aeronauticsstructuretool.toolgun.ToolgunTransformValidation.isFinite;
@@ -23,6 +26,36 @@ public final class ConstraintPoseTransaction {
     private static final double AXIS_EPSILON_SQUARED = 1.0E-6D;
 
     private ConstraintPoseTransaction() {
+    }
+
+    // Both ends undergo the same world transform. Rebuilding a weld after moving
+    // just one end would calculate new local anchors from a half-moved assembly.
+    public static void applyRigidTransform(
+            ServerLevel level,
+            Collection<? extends SubLevel> connected,
+            PoseMutation mutation
+    ) throws IOException {
+        Map<ServerSubLevel, PoseSnapshot> originals = new LinkedHashMap<>();
+        try {
+            for (SubLevel part : connected) {
+                if (!(part instanceof ServerSubLevel target) || target.getLevel() != level || target.isRemoved()) {
+                    throw new IOException("invalid connected sublevel");
+                }
+                originals.put(target, PoseSnapshot.capture(target));
+                mutation.apply(target);
+                requireFinitePose(target);
+            }
+        } catch (Exception exception) {
+            IOException failure = asIOException("connected pose operation failed", exception);
+            for (var entry : originals.entrySet()) {
+                try {
+                    entry.getValue().restore(level, entry.getKey());
+                } catch (Exception rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+            }
+            throw failure;
+        }
     }
 
     public static ServerSubLevel apply(

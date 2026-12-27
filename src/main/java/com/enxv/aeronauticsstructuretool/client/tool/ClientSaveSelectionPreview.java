@@ -59,7 +59,7 @@ public final class ClientSaveSelectionPreview {
             BoundingBox3d search = new BoundingBox3d(current.boundingBox()).expand(maximumNeighborGap);
             Iterable<SubLevel> neighbors = container.queryIntersecting(search);
             for (SubLevel neighbor : neighbors) {
-                add(neighbor, selected, queue);
+                addChain(neighbor, selected, queue);
             }
         }
 
@@ -82,15 +82,14 @@ public final class ClientSaveSelectionPreview {
     }
 
     private static void addChain(SubLevel root, Set<SubLevel> selected, Queue<SubLevel> queue) {
-        add(root, selected, queue);
-        for (SubLevel connected : SubLevelHelper.getConnectedChain(root)) {
-            add(connected, selected, queue);
+        if (root == null || root.isRemoved() || !selected.add(root)) {
+            return;
         }
-    }
-
-    private static void add(SubLevel subLevel, Set<SubLevel> selected, Queue<SubLevel> queue) {
-        if (subLevel != null && !subLevel.isRemoved() && selected.add(subLevel)) {
-            queue.add(subLevel);
+        queue.add(root);
+        for (SubLevel connected : SubLevelHelper.getConnectedChain(root)) {
+            if (connected != null && !connected.isRemoved() && selected.add(connected)) {
+                queue.add(connected);
+            }
         }
     }
 

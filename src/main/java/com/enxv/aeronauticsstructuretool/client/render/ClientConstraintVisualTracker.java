@@ -4,12 +4,17 @@ import com.enxv.aeronauticsstructuretool.ConnectionMode;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class ClientConstraintVisualTracker {
     private static final List<ConstraintVisual> CONSTRAINT_VISUALS = new ArrayList<>();
+    private static Map<UUID, Set<UUID>> connections;
 
     private ClientConstraintVisualTracker() {
     }
@@ -28,6 +33,7 @@ public final class ClientConstraintVisualTracker {
             return;
         }
         removeByPair(firstSubLevelId, secondSubLevelId);
+        connections = null;
         CONSTRAINT_VISUALS.add(new ConstraintVisual(
                 firstSubLevelId,
                 secondSubLevelId,
@@ -44,8 +50,23 @@ public final class ClientConstraintVisualTracker {
         return List.copyOf(CONSTRAINT_VISUALS);
     }
 
+    public static Set<UUID> connectedSubLevels(UUID subLevelId) {
+        if (connections == null) {
+            Map<UUID, Set<UUID>> index = new HashMap<>();
+            for (ConstraintVisual visual : CONSTRAINT_VISUALS) {
+                UUID first = visual.firstSubLevelId();
+                UUID second = visual.secondSubLevelId();
+                index.computeIfAbsent(first, ignored -> new HashSet<>()).add(second);
+                index.computeIfAbsent(second, ignored -> new HashSet<>()).add(first);
+            }
+            index.replaceAll((id, neighbors) -> Set.copyOf(neighbors));
+            connections = index;
+        }
+        return connections.getOrDefault(subLevelId, Set.of());
+    }
+
     public static void replaceAll(List<ConstraintVisual> visuals) {
-        CONSTRAINT_VISUALS.clear();
+        clear();
         if (visuals != null) {
             CONSTRAINT_VISUALS.addAll(visuals);
         }
@@ -53,6 +74,7 @@ public final class ClientConstraintVisualTracker {
 
     public static void clear() {
         CONSTRAINT_VISUALS.clear();
+        connections = null;
     }
 
     public static void removeForSubLevel(UUID subLevelId) {
@@ -64,6 +86,7 @@ public final class ClientConstraintVisualTracker {
             ConstraintVisual visual = iterator.next();
             if (visual.firstSubLevelId().equals(subLevelId) || visual.secondSubLevelId().equals(subLevelId)) {
                 iterator.remove();
+                connections = null;
             }
         }
     }

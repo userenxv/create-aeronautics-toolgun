@@ -19,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.joml.Vector3d;
 
+import java.io.IOException;
 import java.util.List;
 
 public final class VehicleQueryPayloadHandlers {
@@ -134,6 +135,9 @@ public final class VehicleQueryPayloadHandlers {
                         ));
                     }
                     case QueryVehicleActionPayload.ACTION_RENAME -> {
+                        if (!ToolgunAccessPolicy.holdsSurvivalTool(player) && !ToolgunAccessPolicy.holdsCreativeTool(player)) {
+                            throw new IllegalArgumentException("Creative toolgun required");
+                        }
                         String name = VehicleQueryService.rename(level, payload.subLevelId(), payload.name());
                         player.sendSystemMessage(Component.translatable(
                                 "message.create_aeronautics_toolgun.query_renamed",
@@ -188,8 +192,7 @@ public final class VehicleQueryPayloadHandlers {
             QueryVehicleActionPayload payload,
             ServerLevel level,
             ServerPlayer player
-    ) {
-        VehicleQueryService.requireLoadedVehicle(level, payload.subLevelId());
+    ) throws IOException {
         if (ToolgunAccessPolicy.holdsSurvivalTool(player)) {
             player.sendSystemMessage(Component.translatable(
                     "message.create_aeronautics_toolgun.survival_tool_restricted",
@@ -197,6 +200,7 @@ public final class VehicleQueryPayloadHandlers {
             ));
             return;
         }
+        requireCreativeStructureTool(player);
         VehicleQueryService.delete(level, payload.subLevelId());
         player.sendSystemMessage(Component.translatable("message.create_aeronautics_toolgun.deleted"));
     }
