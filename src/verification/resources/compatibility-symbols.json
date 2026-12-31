@@ -444,6 +444,9 @@
       "classes": [
         "rbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity",
         "rbasamoyai/createbigcannons/cannon_control/contraption/AbstractMountedCannonContraption",
+        "rbasamoyai/createbigcannons/cannon_control/ControlPitchContraption$Block",
+        "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlock",
+        "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlock",
         "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity",
         "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity"
       ],
@@ -453,13 +456,15 @@
           "name": "create",
           "descriptor": "(Lnet/minecraft/world/level/Level;Lcom/simibubi/create/content/contraptions/Contraption;Lnet/minecraft/core/Direction;Lrbasamoyai/createbigcannons/cannon_control/ControlPitchContraption$Block;)Lrbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity;"
         },
-        {"owner": "rbasamoyai/createbigcannons/cannon_control/contraption/AbstractMountedCannonContraption", "name": "initialOrientation", "descriptor": "()Lnet/minecraft/core/Direction;"},
         {"owner": "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity", "name": "attach", "descriptor": "(Lrbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity;)V"},
-        {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "attach", "descriptor": "(Lrbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity;)V"},
-        {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "applyRotation", "descriptor": "()V"}
+        {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "attach", "descriptor": "(Lrbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity;)V"}
       ],
       "fields": [
         {"owner": "rbasamoyai/createbigcannons/cannon_control/contraption/PitchOrientedContraptionEntity", "name": "controllerPos", "descriptor": "Lnet/minecraft/core/BlockPos;"},
+        {"owner": "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity", "name": "cannonYaw", "descriptor": "F"},
+        {"owner": "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity", "name": "cannonPitch", "descriptor": "F"},
+        {"owner": "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity", "name": "yawSlot", "descriptor": "Lrbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity$FixedCannonMountScrollValueBehaviour;"},
+        {"owner": "rbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity", "name": "pitchSlot", "descriptor": "Lrbasamoyai/createbigcannons/cannon_control/fixed_cannon_mount/FixedCannonMountBlockEntity$FixedCannonMountScrollValueBehaviour;"},
         {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "cannonYaw", "descriptor": "F"},
         {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "cannonPitch", "descriptor": "F"},
         {"owner": "rbasamoyai/createbigcannons/cannon_control/cannon_mount/CannonMountBlockEntity", "name": "prevYaw", "descriptor": "F"},
