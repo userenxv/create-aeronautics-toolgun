@@ -38,6 +38,12 @@ public final class MagneticDragControlRegressionCheck {
             require(MagneticDragPhysics.linearMaxForce(MagneticDragPhysics.Profile.STANDARD) == 1200
                             && MagneticDragPhysics.angularMaxForce(MagneticDragPhysics.Profile.STANDARD) == 3000,
                     "server config reload must reach the motor limits without stale tuning");
+            require(MagneticDragPhysics.linearMaxForce(MagneticDragPhysics.Profile.STANDARD, 1000.0D)
+                            >= 20_000.0D,
+                    "a 1000 kg sublevel does not have force headroom to overcome gravity and lift");
+            require(MagneticDragPhysics.linearMaxForce(MagneticDragPhysics.Profile.STANDARD, 100.0D)
+                            > MagneticDragPhysics.linearMaxForce(MagneticDragPhysics.Profile.STANDARD),
+                    "linear drag force does not scale up for heavy sublevels");
             require(MagneticDragPhysics.linearMaxForce(MagneticDragPhysics.Profile.CREATIVE) == 0
                             && MagneticDragPhysics.angularMaxForce(MagneticDragPhysics.Profile.CREATIVE) == 0,
                     "survival config must not weaken the creative gun");
@@ -211,13 +217,18 @@ public final class MagneticDragControlRegressionCheck {
                 MagneticDragPhysics.Profile.STANDARD
         );
         double heavySpeed = MagneticDragPhysics.launchSpeedForMass(
-                100.0D,
+                10_000.0D,
                 MagneticDragPhysics.Profile.STANDARD
         );
-        require(Math.abs(smallSpeed - 42.0D) < EPSILON,
-                "small structures no longer receive projectile launch speed");
-        require(heavySpeed >= 6.0D && heavySpeed < smallSpeed,
-                "launch speed no longer scales down for heavy structures");
+        double maximumLaunchSpeed = MagneticDragPhysics.MAX_LINEAR_SPEED;
+        require(Math.abs(smallSpeed - maximumLaunchSpeed) < EPSILON,
+                "small structure launch speed is not capped at 80% of walking speed");
+        require(smallSpeed <= maximumLaunchSpeed + EPSILON,
+                "small structure launch speed exceeds 80% of walking speed");
+        require(heavySpeed <= maximumLaunchSpeed + EPSILON,
+                "heavy structure launch speed exceeds 80% of walking speed");
+        require(heavySpeed < smallSpeed,
+                "launch speed no longer scales down for sufficiently heavy structures");
     }
 
     private static boolean sameRotation(Quaterniond first, Quaterniond second) {

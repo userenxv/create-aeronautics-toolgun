@@ -267,6 +267,7 @@ public final class MagneticGunServerService {
                 removeActiveDrag(drag);
                 continue;
             }
+            MagneticDragPhysics.clampLinearVelocity(subLevel);
             boolean rotationOnly = drag.profile == MagneticDragPhysics.Profile.STANDARD
                     && hasPlayerOnSubLevel(level, subLevel);
             if (rotationOnly && !drag.rotationOnly) {
@@ -302,6 +303,7 @@ public final class MagneticGunServerService {
                     ));
                     continue;
                 }
+                MagneticDragPhysics.maintainMinimumLiftSpeed(subLevel, target.y > currentGrabPoint.y);
             }
             try {
                 drag.replaceConstraint(pipeline, subLevel, target);

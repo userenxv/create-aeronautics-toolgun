@@ -17,6 +17,9 @@ import org.joml.Vector3dc;
 import java.io.IOException;
 
 public final class MagneticDragPhysics {
+    public static final double MAX_LINEAR_SPEED = 8.0D;
+    private static final double MIN_LIFT_VERTICAL_SPEED = 0.5D;
+    private static final double MIN_DRAG_ACCELERATION = 20.0D;
     private static final double MIN_DISTANCE = 2.5D;
     private static final double ROTATION_ONLY_ANGULAR_MOTOR_SCALE = 0.1D;
     private static final double RELEASE_VELOCITY_FACTOR = 0.15D;
@@ -44,10 +47,11 @@ public final class MagneticDragPhysics {
         );
         try {
             ConstraintTuning tuning = profile.tuning;
-            double linearMaxForce = linearMaxForce(profile);
+            double mass = subLevel.getMassTracker().getMass();
+            double linearMaxForce = linearMaxForce(profile, mass);
             double angularMaxForce = angularMaxForce(profile);
             double linearDamping = linearDampingForMass(
-                    subLevel.getMassTracker().getMass(),
+                    mass,
                     profile
             );
             double angularMotorScale = angularMotorScale(rotationOnly);
@@ -129,6 +133,44 @@ public final class MagneticDragPhysics {
         clampLength(worldImpulse, tuning.maximumLaunchImpulse);
         Vector3d localImpulse = subLevel.logicalPose().transformNormalInverse(worldImpulse, new Vector3d());
         handle.applyLinearImpulse(localImpulse);
+        clampLinearVelocity(subLevel);
+    }
+
+    public static void maintainMinimumLiftSpeed(ServerSubLevel subLevel, boolean liftRequested) {
+        if (!liftRequested) {
+            return;
+        }
+        RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
+        Vector3d currentVelocity = handle.getLinearVelocity(new Vector3d());
+        Vector3d liftVelocity = minimumLiftVelocity(currentVelocity, new Vector3d());
+        handle.addLinearAndAngularVelocity(liftVelocity.sub(currentVelocity), new Vector3d());
+    }
+
+    static Vector3d minimumLiftVelocity(Vector3dc velocity, Vector3d destination) {
+        destination.set(velocity);
+        if (destination.y >= MIN_LIFT_VERTICAL_SPEED) {
+            return destination;
+        }
+
+        double maximumHorizontalSpeed = Math.sqrt(
+                Math.max(0.0D, MAX_LINEAR_SPEED * MAX_LINEAR_SPEED
+                        - MIN_LIFT_VERTICAL_SPEED * MIN_LIFT_VERTICAL_SPEED)
+        );
+        Vector3d horizontalVelocity = new Vector3d(destination.x, 0.0D, destination.z);
+        clampLength(horizontalVelocity, maximumHorizontalSpeed);
+        return destination.set(horizontalVelocity.x, MIN_LIFT_VERTICAL_SPEED, horizontalVelocity.z);
+    }
+
+    static void clampLinearVelocity(ServerSubLevel subLevel) {
+        RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
+        Vector3d currentVelocity = handle.getLinearVelocity(new Vector3d());
+        Vector3d clampedVelocity = clampLength(new Vector3d(currentVelocity), MAX_LINEAR_SPEED);
+        if (clampedVelocity.lengthSquared() < currentVelocity.lengthSquared()) {
+            handle.addLinearAndAngularVelocity(
+                    clampedVelocity.sub(currentVelocity),
+                    new Vector3d()
+            );
+        }
     }
 
     public static void stopMotion(ServerSubLevel subLevel) {
@@ -161,7 +203,7 @@ public final class MagneticDragPhysics {
     }
 
     public static double clampDistance(double distance, Profile profile) {
-        return Math.max(MIN_DISTANCE, Math.min(distance, profile.tuning.maxDistance));
+        return Math.clamp(distance, MIN_DISTANCE, profile.tuning.maxDistance);
     }
 
     public static double maxTrackingError(Profile profile) {
@@ -177,7 +219,11 @@ public final class MagneticDragPhysics {
         double speed = tuning.launchSpeed / Math.sqrt(
                 Math.max(1.0D, Math.max(0.0D, mass) / tuning.launchReferenceMass)
         );
-        return Math.max(tuning.minimumLaunchSpeed, Math.min(tuning.launchSpeed, speed));
+        return Math.clamp(
+            Math.min(tuning.launchSpeed, speed),
+            tuning.minimumLaunchSpeed,
+            MAX_LINEAR_SPEED
+        );
     }
 
     static ConstraintTuning tuning(Profile profile) {
@@ -187,6 +233,14 @@ public final class MagneticDragPhysics {
     static double linearMaxForce(Profile profile) {
         return profile == Profile.STANDARD
                 ? SurvivalToolgunConfig.magneticLinearMaxForce() : profile.tuning.linearMaxForce;
+    }
+
+    static double linearMaxForce(Profile profile, double mass) {
+        double configuredMaxForce = linearMaxForce(profile);
+        if (profile != Profile.STANDARD || !Double.isFinite(mass) || mass <= 0.0D) {
+            return configuredMaxForce;
+        }
+        return Math.max(configuredMaxForce, mass * MIN_DRAG_ACCELERATION);
     }
 
     static double angularMaxForce(Profile profile) {
@@ -207,7 +261,7 @@ public final class MagneticDragPhysics {
         return Math.max(tuning.linearDamping, criticalDamping * 1.1D);
     }
 
-    private static Vector3d clampLength(Vector3d vector, double maxLength) {
+    static Vector3d clampLength(Vector3d vector, double maxLength) {
         double lengthSquared = vector.lengthSquared();
         double safeMaximum = Math.max(0.0D, maxLength);
         if (lengthSquared > safeMaximum * safeMaximum && lengthSquared > 1.0E-8D) {
@@ -228,7 +282,7 @@ public final class MagneticDragPhysics {
                 7.0D,
                 42.0D,
                 4.0D,
-                6.0D,
+                0.0D,
                 25_000.0D
         )),
         CREATIVE(new ConstraintTuning(

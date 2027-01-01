@@ -34,7 +34,7 @@ public final class SurvivalToolgunConfig {
                 .define("allowDisconnect", true);
         builder.pop();
         builder.push("survivalMagneticGun");
-        MAGNETIC_LINEAR_MAX_FORCE = builder.comment("Maximum grabbing force per linear motor axis for the survival magnetic gun. Original value: 5500. Lower values weaken lifting and pulling. Does not affect the creative magnetic gun or launch impulses.")
+        MAGNETIC_LINEAR_MAX_FORCE = builder.comment("Base grabbing force per linear motor axis for the survival magnetic gun. The effective force scales with sublevel mass to prevent heavy targets from becoming immovable. Does not affect the creative magnetic gun or launch impulses.")
                 .defineInRange("linearMaxForce", 5500.0D, 0.01D, 1000000000.0D);
         MAGNETIC_ANGULAR_MAX_FORCE = builder.comment("Maximum rotational motor force for the survival magnetic gun. Original value: 24000. Lower values weaken holding and turning. Does not affect the creative magnetic gun.")
                 .defineInRange("angularMaxForce", 24000.0D, 0.01D, 1000000000.0D);
